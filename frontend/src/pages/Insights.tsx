@@ -1,4 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
+import { GoLink } from '../components/GoLink'
+import { Frosted } from '../components/Frosted'
 import { Tabs } from '../components/Tabs'
 import { StaticBoard } from '../components/StaticBoard'
 import { PatternReport } from './PatternReport'
@@ -77,13 +79,25 @@ function dateTicks(times: number[]): number[] {
  * each bar's figure sits on it, and a bucket of fewer than MIN_GAMES games is
  * faded and never coloured (N10).
  */
-function WinRateBars({ data, base, note }: {
+function WinRateBars({ data, base, note, unit }: {
   data: Pick<TimeBucket, 'label' | 'games' | 'win_pct'>[]
   base: number
   /** The line under the chart; by default, the bucket furthest from your rate. */
   note?: React.ReactNode
+  /** What one bucket is ("band", "part of the day"), for the line that says what unlocks the chart. */
+  unit: string
 }) {
   const counted = data.filter(d => d.games >= MIN_GAMES)
+  // No bucket has enough games to say anything yet: the chart waits under frost,
+  // saying what opens it, instead of drawing bars too few games stand behind.
+  if (counted.length === 0) {
+    const most = data.reduce((m, d) => Math.max(m, d.games), 0)
+    return (
+      <Frosted locked shape="bars" label="Not enough games yet"
+               title={`Unlocks at ${MIN_GAMES} games in one ${unit}`}
+               progress={{ done: most, of: MIN_GAMES, unit: `games in the busiest ${unit}` }} />
+    )
+  }
   const far = counted.reduce<typeof counted[number] | null>((a, b) =>
     !a || Math.abs(b.win_pct - base) > Math.abs(a.win_pct - base) ? b : a, null)
   const line = note ?? (far && Math.abs(far.win_pct - base) >= VS_YOU
@@ -245,9 +259,9 @@ function InsightsOverview() {
         <p aria-label="Takeaway" style={{ margin: 0, fontSize: 'var(--fs-section)', fontWeight: 600, lineHeight: 1.4, textWrap: 'balance' }}>
           {story.text}{' '}
           {story.falling && (
-            <Link to="/insights/patterns" className="link" style={{ fontSize: 'var(--fs-body)', fontWeight: 500, whiteSpace: 'nowrap' }}>
-              What goes wrong →
-            </Link>
+            <GoLink to="/insights/patterns" style={{ fontSize: 'var(--fs-body)', fontWeight: 500, whiteSpace: 'nowrap', verticalAlign: 'middle' }}>
+              What goes wrong
+            </GoLink>
           )}
         </p>
       )}
@@ -345,7 +359,12 @@ function InsightsOverview() {
             </ComposedChart>
           </ResponsiveContainer>
           </div>
-        ) : <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>Not enough analysed games yet.</p>}
+        ) : (
+          <Frosted locked shape="line" label="Not enough analysed games yet"
+                   title={`Unlocks after ${2 - accSeries.length} more analysed game${2 - accSeries.length === 1 ? '' : 's'}`}
+                   detail="A trend needs two games to draw a line between."
+                   progress={{ done: accSeries.length, of: 2, unit: 'analysed games' }} />
+        )}
         <Disclose>
           {hasRating
             ? 'Per-game accuracy with a rolling average of up to 10 games (left axis), and your Elo in each game (right axis). Dates are to scale.'
@@ -357,7 +376,7 @@ function InsightsOverview() {
       <div className="win-rates" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 16 }}>
         <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
           <SectionTitle hint={`Win % · ±50 bands · line: your ${base}%`}>vs Opponent Strength</SectionTitle>
-          <WinRateBars base={base} data={data.opponent_strength.map(b => ({ label: b.bucket, games: b.games, win_pct: b.win_pct }))}
+          <WinRateBars base={base} unit="band" data={data.opponent_strength.map(b => ({ label: b.bucket, games: b.games, win_pct: b.win_pct }))}
                        note={data.opponent_strength.map(b => (
                          // One run per band, so each reads as its own figure.
                          <span key={b.bucket}>
@@ -367,11 +386,11 @@ function InsightsOverview() {
         </div>
         <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
           <SectionTitle hint="Win %">Time of Day</SectionTitle>
-          <WinRateBars base={base} data={data.time_of_day} />
+          <WinRateBars base={base} unit="part of the day" data={data.time_of_day} />
         </div>
         <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
           <SectionTitle hint="Win %">Day of Week</SectionTitle>
-          <WinRateBars base={base} data={data.day_of_week} />
+          <WinRateBars base={base} unit="day" data={data.day_of_week} />
         </div>
       </div>
 
@@ -379,7 +398,7 @@ function InsightsOverview() {
       <div className="card">
         {/* phase_accuracy holds mistake COUNTS per phase (the field is misnamed): a share of
             all flagged mistakes, not a rate. The rate per 100 moves is on the Pattern Report. */}
-        <SectionTitle hint={<>All flagged · <Link to="/insights/patterns#where-they-happen">per 100 moves →</Link></>}>
+        <SectionTitle hint={<>All flagged · <GoLink to="/insights/patterns#where-they-happen">per 100 moves</GoLink></>}>
           Mistakes by Phase
         </SectionTitle>
         <div role="list" aria-label="Mistakes by phase" style={{ display: 'flex', gap: 2, marginBottom: 18 }}>
@@ -427,7 +446,7 @@ function InsightsOverview() {
 
       {/* Row 5 — thrown-away wins, full width, with the drill they ask for (U6, N14). */}
       <div className="card">
-        <SectionTitle hint={<>≥ +2.0, not won{drillable.length > 0 && <> · <Link to={drillLink(drillable.map(g => ({ game_id: g.game_id, ply: g.turning_ply! })))}>Drill {drillable.length} {drillable.length === 1 ? 'position' : 'positions'} →</Link></>}</>}>
+        <SectionTitle hint={<>≥ +2.0, not won{drillable.length > 0 && <> · <GoLink to={drillLink(drillable.map(g => ({ game_id: g.game_id, ply: g.turning_ply! })))}>Drill {drillable.length} {drillable.length === 1 ? 'position' : 'positions'}</GoLink></>}</>}>
           Thrown-Away Wins
         </SectionTitle>
         {cv.blown_games.length > 0 ? (

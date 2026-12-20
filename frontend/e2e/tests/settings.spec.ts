@@ -224,11 +224,14 @@ test.describe('Settings', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/settings')
     const save = page.getByRole('button', { name: 'Save settings' })
-    await save.scrollIntoViewIfNeeded()
+    // The cards below load after the page does and push the button down, so a
+    // single scroll could leave it off screen and every point "covered" by the
+    // page itself. Scroll and sample until the layout settles.
     // The whole button, not just its centre: at a 900px window the panel covered
     // only the bottom half, and a centre-only check passed while half of the
     // button was hidden. Sample the centre and four points inset from the corners.
-    const covered = await save.evaluate(el => {
+    const sample = () => save.evaluate(el => {
+      el.scrollIntoView({ block: 'center' })
       const r = el.getBoundingClientRect()
       const inset = 3
       const points: Array<[string, number, number]> = [
@@ -245,7 +248,7 @@ test.describe('Settings', () => {
         })
         .map(([name]) => name)
     })
-    expect(covered, 'part of the Save button is drawn over').toEqual([])
+    await expect.poll(sample, { message: 'part of the Save button is drawn over', timeout: 5000 }).toEqual([])
   })
 
   test('cancelling the re-analysis sends nothing', async ({ page, api }) => {

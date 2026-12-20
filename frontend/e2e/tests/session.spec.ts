@@ -56,6 +56,129 @@ test.describe('Drill session', () => {
     await expect(page.getByRole('button', { name: 'Good' })).toHaveCount(0)
   })
 
+  // The played move is drawn by default; clicking it in the sentence toggles its arrow.
+  test('the move you played is drawn on the board, and clicking it toggles the arrow', async ({ page, api }) => {
+    api.json(`/api/sessions/${SESSION}`, session())
+    api.json(`/api/sessions/${SESSION}/next`, card('c1'))
+    await page.goto(`/session/${SESSION}`)
+
+    const arrows = page.locator('[data-board] svg line')
+    const played = page.getByRole('button', { name: /^Ng5, the move you played/ })
+    await expect(arrows).toHaveCount(1)
+    await expect(played).toHaveAttribute('aria-pressed', 'true')
+    await played.click()
+    await expect(arrows).toHaveCount(0)
+    await expect(played).toHaveAttribute('aria-pressed', 'false')
+    await played.click()
+    await expect(arrows).toHaveCount(1)
+
+    // Once the answer is shown, the better move is drawn beside it.
+    await page.getByRole('button', { name: 'Show answer' }).click()
+    await expect(arrows).toHaveCount(2)
+  })
+
+  // react-chessboard draws the dragged piece with position: fixed. Inside the
+  // frosted card it flew off by the card's offset; it must stay under the pointer.
+  test('a dragged piece stays under the pointer', async ({ page, api }) => {
+    api.json(`/api/sessions/${SESSION}`, session())
+    api.json(`/api/sessions/${SESSION}/next`, card('c1'))
+    await page.goto(`/session/${SESSION}`)
+    const from = page.locator('[data-board] [data-square="f3"]')
+    const b = (await from.boundingBox())!
+    const start = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    const to = { x: start.x + 90, y: start.y - 120 }
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    const ghost = await page.evaluate(() => {
+      const fixed = Array.from(document.querySelectorAll<HTMLElement>('body *'))
+        .filter(e => getComputedStyle(e).position === 'fixed' && e.querySelector('svg'))
+      const svg = fixed.map(e => e.querySelector('svg')!).find(s => s.getBoundingClientRect().width > 10)
+      if (!svg) return null
+      const r = svg.getBoundingClientRect()
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, size: r.width }
+    })
+    await page.mouse.up()
+    expect(ghost, 'a drag layer is drawn').not.toBeNull()
+    expect(Math.abs(ghost!.x - to.x)).toBeLessThan(ghost!.size)
+    expect(Math.abs(ghost!.y - to.y)).toBeLessThan(ghost!.size)
+  })
+
+  // Calm refresh, step 3: the answer waits under frost, and the frost holds no answer.
+  test('the answer waits under frost, holding a shape and never the move', async ({ page, api }) => {
+    api.json(`/api/sessions/${SESSION}`, session())
+    api.json(`/api/sessions/${SESSION}/next`, card('c1'))
+    await page.goto(`/session/${SESSION}`)
+    const frost = page.getByRole('group', { name: 'The answer, hidden until you ask for it' })
+    await expect(frost).toContainText('Try it on the board first')
+    // Not in the page at all: blurred text can still be read, and so can the DOM.
+    expect(await frost.innerHTML()).not.toContain('d3')
+    await expect(page.getByText('The knight had nothing to attack there.')).toHaveCount(0)
+    await frost.getByRole('button', { name: 'Show answer' }).click()
+    await expect(frost).toHaveCount(0)
+    await expect(page.locator('.unfrost')).toContainText('d3')
+    await expect(page.getByText('The knight had nothing to attack there.')).toBeVisible()
+  })
+
+  // Option 1: a second look by Prax, worked out from the position itself.
+  test('"Ask Prax about this position" hands Prax the position and both moves', async ({ page, api }) => {
+    api.json(`/api/sessions/${SESSION}`, session())
+    api.json(`/api/sessions/${SESSION}/next`, card('c1', { game_id: 'a1000000-0000-4000-8000-000000000002', ply: 7 }))
+    const asked: string[] = []
+    api.set('/api/prax/ask/stream', (req: { postData(): string | null }) => {
+      asked.push((JSON.parse(req.postData() ?? '{}') as { question: string }).question)
+      return { status: 503 }
+    })
+    await page.goto(`/session/${SESSION}`)
+    await page.getByRole('button', { name: 'Show answer' }).click()
+    await page.getByRole('link', { name: 'Ask Prax about this position' }).click()
+    await expect(page).toHaveURL(/\/ask$/)
+    await expect.poll(() => asked.length).toBe(1)
+    expect(asked[0]).toContain('r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4')
+    expect(asked[0]).toContain('I played Ng5')
+    expect(asked[0]).toContain("engine's best move was d3")
+    expect(asked[0]).toContain('analyze_position')
+    // The question is on the page as a turn, not dropped: a request that is
+    // sent and then aborted (StrictMode's remount) left the transcript empty.
+    await expect(page.getByText(/I played Ng5 and the engine's best move was d3/)).toBeVisible()
+    // Asked once: a reload does not ask it again.
+    await page.reload()
+    await page.waitForTimeout(500)
+    expect(asked.length).toBe(1)
+    // And the way back to the drill is a link on the page, not the browser's Back.
+    await page.getByRole('link', { name: '← Back to the drill' }).click()
+    await expect(page).toHaveURL(new RegExp(`/session/${SESSION}$`))
+    await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible()
+  })
+
+  test('Ask Prax shows no way back to a drill it did not come from', async ({ page }) => {
+    await page.goto('/ask')
+    await expect(page.getByRole('heading', { name: 'Ask Prax' })).toBeAttached()
+    await expect(page.getByRole('link', { name: '← Back to the drill' })).toHaveCount(0)
+  })
+
+  // Option 2: a dispute keeps the position, the text shown and the note.
+  test('"This explanation is wrong" records the position, the text shown and a note', async ({ page, api }) => {
+    const GAME = 'a1000000-0000-4000-8000-000000000002'
+    api.json(`/api/sessions/${SESSION}`, session())
+    api.json(`/api/sessions/${SESSION}/next`, card('c1', { game_id: GAME, ply: 7 }))
+    const sent: unknown[] = []
+    api.set('/api/disputes', (req: { method(): string; postData(): string | null }) => {
+      if (req.method() !== 'POST') return { status: 200, body: [] }
+      const body = JSON.parse(req.postData() ?? '{}')
+      sent.push(body)
+      return { status: 201, body: { id: 'd1', ...body, created_at: '2026-11-03T08:00:00Z' } }
+    })
+    await page.goto(`/session/${SESSION}`)
+    await page.getByRole('button', { name: 'Show answer' }).click()
+    await page.getByRole('button', { name: 'This explanation is wrong' }).click()
+    await page.getByLabel('What is wrong with it? (optional)').fill('It loses the queen, not a fork.')
+    await page.getByRole('button', { name: 'Report it' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Saved for review' })).toBeVisible()
+    expect(sent).toEqual([{ game_id: GAME, ply: 7, move_played: 'Ng5',
+      explanation: 'The knight had nothing to attack there.', note: 'It loses the queen, not a fork.' }])
+  })
+
   test('revealing shows the better move and the four ratings', async ({ page, api }) => {
     api.json(`/api/sessions/${SESSION}`, session())
     api.json(`/api/sessions/${SESSION}/next`, card('c1'))

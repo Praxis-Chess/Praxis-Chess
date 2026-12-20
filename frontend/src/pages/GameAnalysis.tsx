@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { GoLink } from '../components/GoLink'
 import { scrollBehavior } from '../lib/motion'
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { uciToSan } from '../components/san'
@@ -239,10 +240,10 @@ export function GameAnalysis() {
                       <>
                         {/* Reached from a report, this is not a dead end: drill exactly this position (F7). */}
                         {error.better_move && (
-                          <Link to={`/drills?positions=${id}:${error.move_number}`}
-                                style={{ display: 'inline-block', margin: '6px 0 10px', fontSize: '0.8rem' }}>
-                            Drill this position →
-                          </Link>
+                          <GoLink to={`/drills?positions=${id}:${error.move_number}`}
+                                style={{ margin: '6px 0 10px', fontSize: '0.8rem' }}>
+                            Drill this position
+                          </GoLink>
                         )}
                         <WhyPanel gameId={id} ply={error.move_number} recordedBest={error.better_move}
                           onShowBoard={setWhyBoard} />

@@ -530,6 +530,13 @@
       "from": "Tactics your opponent got",
       "to": "By tactic your opponent got",
       "reason": "Hierarchy pass: causes and tactics count the same mistakes on two axes, so tactics became the second tab of 'What goes wrong' instead of a second list. Every fact is in the tab's panel."
+    },
+    {
+      "screen": "settings",
+      "from": "^▾ (\\d{4}-\\d{2})$",
+      "to": "$1",
+      "regex": true,
+      "reason": "Chevron (3 Nov): the month rows' ▾ / ▸ glyph is now an SVG chevron (components/Chevron.tsx), so the row's label, which names its parity scope, reads '2026-08' instead of '▾ 2026-08'. Same rows, same facts."
     }
   ],
   "methods": []

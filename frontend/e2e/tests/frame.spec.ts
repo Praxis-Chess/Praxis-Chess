@@ -40,7 +40,8 @@ test.describe('Page widths (D1)', () => {
     const play = new PlayPage(page)
     await play.open()
     await play.startButton.click()
-    expect((await width(page)).kind).toBe('wide')
+    // Polled: read once straight after the click, a loaded run saw the page before the game laid out.
+    await expect.poll(async () => (await width(page)).kind).toBe('wide')
   })
 })
 

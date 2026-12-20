@@ -7,6 +7,7 @@ import com.praxis.service.settings.SyncWindow;
 import com.praxis.service.settings.SettingsService;
 import com.praxis.config.PraxisClock;
 import com.praxis.domain.Game;
+import com.praxis.domain.GameKind;
 import com.praxis.domain.SyncHistory;
 import com.praxis.domain.enums.AnalysisStatus;
 import com.praxis.pipeline.AnalysisPipelineOrchestrator;
@@ -129,6 +130,13 @@ public class SyncService {
                     if (gameRepository.existsByChessComId(cg.uuid())) {
                         // Backfill accuracy for games synced before the accuracy field was added
                         gameRepository.findByChessComId(cg.uuid()).ifPresent(existing -> {
+                            // What kind of game it is, from the archive, for games synced before it was read.
+                            if (cg.rated() != null && !cg.rated().equals(existing.getRated())
+                                    || existing.getRules() == null && cg.rules() != null) {
+                                existing.setRated(GameKind.rated(cg.rated(), existing.getRawPgn()));
+                                existing.setRules(GameKind.rules(cg.rules(), existing.getRawPgn()));
+                                gameRepository.save(existing);
+                            }
                             if (existing.getAccuracy() == null) {
                                 boolean piw = effectiveUsername.equalsIgnoreCase(cg.white().username());
                                 Double acc = piw ? cg.white().accuracy() : cg.black().accuracy();
@@ -278,6 +286,8 @@ public class SyncService {
                 .playerColor(playerColor)
                 .result(result)
                 .rawPgn(cg.pgn())
+                .rated(GameKind.rated(cg.rated(), cg.pgn()))
+                .rules(GameKind.rules(cg.rules(), cg.pgn()))
                 .whiteRating(cg.white().rating())
                 .blackRating(cg.black().rating())
                 .accuracy(accuracy)

@@ -78,7 +78,7 @@ public class PatternAggregator {
     }
 
     private ReportFacts facts(String username, List<VerifiedMistakes.Mistake> all) {
-        List<Game> analysed = gameRepository.findByUsernameAndAnalysisStatus(username, AnalysisStatus.ANALYZED);
+        List<Game> analysed = gameRepository.findStatsGamesByStatus(username, AnalysisStatus.ANALYZED);
         List<ReportFactsBuilder.GameRow> games = analysed.stream()
                 .map(g -> gameRow(g, username))
                 .toList();
@@ -94,7 +94,7 @@ public class PatternAggregator {
      */
     public com.praxis.report.SincePlan.Result sincePlan(String username, java.time.LocalDate since,
                                                         List<com.praxis.report.PlanFacts.Priority> foci) {
-        List<Game> analysed = gameRepository.findByUsernameAndAnalysisStatus(username, AnalysisStatus.ANALYZED);
+        List<Game> analysed = gameRepository.findStatsGamesByStatus(username, AnalysisStatus.ANALYZED);
         Map<java.util.UUID, java.time.LocalDate> played = new java.util.HashMap<>();
         for (Game g : analysed) if (g.getPlayedAt() != null) played.put(g.getId(), g.getPlayedAt().toLocalDate());
         List<ReportFactsBuilder.GameRow> games = analysed.stream().map(g -> gameRow(g, username)).toList();

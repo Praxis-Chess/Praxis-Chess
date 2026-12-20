@@ -19,6 +19,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -52,10 +54,9 @@ public class SessionEngineService {
     private static final int SECONDS_PER_CARD  = 55;
     private static final int MAX_SESSION_CARDS = BUDGET_MINUTES * 60 / SECONDS_PER_CARD; // ≈ 21
 
-    // Composition ratios
+    // Reviews take at most this share of a session; new cards (up to
+    // DeckRule.NEW_PER_DAY) and cards due soon fill the rest.
     private static final double RATIO_DUE     = 0.60;
-    private static final double RATIO_NEW     = 0.30;
-    private static final double RATIO_STRETCH = 0.10;
 
     private final CardRepository cardRepository;
     private final DrillSessionRepository sessionRepository;
@@ -92,11 +93,59 @@ public class SessionEngineService {
 
     // --- Session lifecycle ---
 
+    /**
+     * Resume today's unfinished session, or start a new one.
+     *
+     * An unfinished session is resumed only if it was started today and still
+     * has a card to show. One left from an earlier day was built from that day's
+     * due cards, and its cards may no longer exist: re-analysis and the deck
+     * rule replace them. Resuming such a session served its first missing card
+     * as "nothing next", which the page reads as "No cards due" while the deck
+     * holds new cards. So an old or empty session is set aside, and missing
+     * cards are dropped from one that is resumed.
+     */
     @Transactional
     public DrillSession findOrCreateSession(String username) {
-        // Resume an existing incomplete session
-        return sessionRepository.findLatestIncomplete(username)
-                .orElseGet(() -> createSession(username));
+        DrillSession open = sessionRepository.findLatestIncomplete(username).orElse(null);
+        if (open != null) {
+            if (clock.today().equals(clock.dateOf(open.getStartedAt())) && dropMissingCards(open)) return open;
+            setAside(open);
+        }
+        return createSession(username);
+    }
+
+    /**
+     * Removes cards that no longer exist, or are suspended, from the part of the
+     * queue not yet answered. True if a card is left to show.
+     */
+    private boolean dropMissingCards(DrillSession session) {
+        List<UUID> queue = parseQueue(session.getCardQueue());
+        int done = Math.min(session.getCardsCompleted(), queue.size());
+        List<UUID> remaining = queue.subList(done, queue.size());
+        java.util.Set<UUID> usable = new java.util.HashSet<>();
+        for (Card c : cardRepository.findAllById(remaining)) {
+            if (c.getStatus() != CardStatus.SUSPENDED) usable.add(c.getId());
+        }
+        List<UUID> kept = new ArrayList<>(queue.subList(0, done));
+        remaining.stream().filter(usable::contains).forEach(kept::add);
+        if (kept.size() != queue.size()) {
+            session.setCardQueue(toJson(kept));
+            session.setCardsTotal(kept.size());
+            sessionRepository.save(session);
+            log.info("Session {}: dropped {} card(s) that no longer exist", session.getId(), queue.size() - kept.size());
+        }
+        return kept.size() > done;
+    }
+
+    /**
+     * Closes an unfinished session without finishing it: completed, with no
+     * completion time, and nothing recorded in the practice ledger.
+     */
+    private void setAside(DrillSession session) {
+        session.setCompleted(true);
+        session.setCompletedAt(null);
+        sessionRepository.save(session);
+        log.info("Set aside unfinished session {} from {}", session.getId(), session.getStartedAt());
     }
 
     @Transactional
@@ -116,9 +165,13 @@ public class SessionEngineService {
                 .filter(c -> c.getDueDate() != null && c.getDueDate().isAfter(today))
                 .toList();
 
-        int nDue     = (int) Math.round(MAX_SESSION_CARDS * RATIO_DUE);
-        int nNew     = (int) Math.min(Math.round(MAX_SESSION_CARDS * RATIO_NEW), newLeftToday);
-        int nStretch = MAX_SESSION_CARDS - nDue - nNew;
+        // Reviews first, up to their share. New cards then take the slots the
+        // reviews left free, up to the day's allowance, so a day with nothing to
+        // review still drills the new cards Today counts as due (DeckRule).
+        // Cards due in the next three days fill whatever is left.
+        int nDue     = Math.min(due.size(), (int) Math.round(MAX_SESSION_CARDS * RATIO_DUE));
+        int nNew     = Math.min(newLeftToday, MAX_SESSION_CARDS - nDue);
+        int nStretch = MAX_SESSION_CARDS - nDue - Math.min(nNew, newCards.size());
 
         List<Card> queue = new ArrayList<>();
         queue.addAll(take(due,      nDue));
@@ -186,7 +239,7 @@ public class SessionEngineService {
         // row at all: the Progress page under-reported it and a streak would have
         // called it a day off.
         recordAttemptInSnapshot(session, attempt, updated);
-        practiceLedger.record(session.getUsername(), MeaningfulActivity.DRILL_COMPLETED);
+        recordAfterCommit(session.getUsername(), MeaningfulActivity.DRILL_COMPLETED);
 
         // Advance session counter
         session.setCardsCompleted(session.getCardsCompleted() + 1);
@@ -202,7 +255,30 @@ public class SessionEngineService {
     public void completeSession(DrillSession session) {
         session.setCompleted(true);
         session.setCompletedAt(OffsetDateTime.now(ZoneOffset.UTC));
-        practiceLedger.record(session.getUsername(), MeaningfulActivity.SESSION_COMPLETED);
+        recordAfterCommit(session.getUsername(), MeaningfulActivity.SESSION_COMPLETED);
+    }
+
+    /**
+     * The practice ledger writes the same row of metric_snapshots as the
+     * attempt, but in its own transaction (PracticeDayWriter, REQUIRES_NEW).
+     * Called inside this one, it could not see the row the attempt had just
+     * queued: on the day's first drill it inserted its own and committed, and
+     * this transaction's insert then failed on (username, snapshot_date). Later
+     * in the day this transaction's update would overwrite the ledger's change.
+     * So the ledger records only once this transaction has committed, when the
+     * row it reads is the one the attempt wrote.
+     */
+    private void recordAfterCommit(String username, MeaningfulActivity activity) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            practiceLedger.record(username, activity);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                practiceLedger.record(username, activity);
+            }
+        });
     }
 
     // --- Snapshot ---

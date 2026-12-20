@@ -28,6 +28,15 @@
   --mauve-deep:  #B0679F;
   --accent-wash: rgba(231, 166, 214, 0.12);
 
+  /* --- Area hues (calm refresh, step 2): where you are, never what to press ---
+     Muted, of like lightness, and only ever on a label's dot and the glow
+     behind a page's main card: never a fill, never text, never an edge. Pink stays
+     the one action colour. The page's area is set on <html> (AreaMarker). */
+  --hue-training: #86B7AE;   /* Today, drills, the training plan: slate-teal */
+  --hue-insight:  #CDB58E;   /* Progress, Insights, Ask Prax: sand */
+  --hue-library:  #A9A3C4;   /* Library, games, Play: lavender-grey */
+  --area: transparent;
+
   /* --- Interaction (U8): neutral washes and one motion scale ---
      Hover lifts a surface by a white wash, never pink (pink is the next action
      and the active state). Interaction moves in 120–180 ms; a progress fill,
@@ -98,6 +107,22 @@ body {
   font-size: var(--fs-body);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+/* --- The field (calm refresh, step 1): soft white light on black, always there ---
+   Frosted glass needs something behind it to blur: over flat black a pane is
+   invisible, which is why the sections and boxes could not be told apart. White
+   and grey only, never a tint (pink is for actions), and still: it does not move
+   or scroll. Two broad, faint lights, no spots: anything more reads as effect. The animated background (AmbientBackground), when on, paints over it. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60vw 44vw at 78% 12%, rgba(255, 255, 255, 0.045), transparent 70%),
+    radial-gradient(50vw 40vw at 12% 90%, rgba(255, 255, 255, 0.03), transparent 70%);
 }
 
 /* --- Global grain: makes translucency read as material, not CSS opacity --- */
@@ -210,39 +235,111 @@ button.link { transition: text-decoration-color var(--dur) var(--ease-out); }
 button.link:hover:not(:disabled), button.link:active:not(:disabled) { background: none; border: none; text-decoration-color: currentColor; transform: none; }
 button.link:focus-visible { outline: 1px solid var(--orchid); outline-offset: 2px; }
 
-/* --- Cards: frosted mineral scrim over canvas, sharp 4px corners --- */
-.card {
-  position: relative;
-  background: var(--surface-1);
-  backdrop-filter: blur(18px) saturate(115%);
-  -webkit-backdrop-filter: blur(18px) saturate(115%);
-  border: 1px solid var(--hairline);
-  border-radius: 4px;
-  padding: 20px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+/* --- Go links (GoLink.tsx): a link to another page ends in a pointed tip, not "→" ---
+   No underline: the tip is what says "this takes you there". Neutral at rest
+   (pink is the primary action); keyboard focus is pink, the active state. The
+   tip is sized in em, so it scales with the link's own font size. */
+.go-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 3px;
+  transition: color var(--dur) var(--ease-out);
+}
+.go-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2em;
+  height: 1.45em;
+  padding-right: 0.28em;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+  border-radius: 0.28em 0 0 0.28em;
+  clip-path: polygon(0 0, calc(100% - 0.58em) 0, 100% 50%, calc(100% - 0.58em) 100%, 0 100%);
+  transition: background var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+}
+.go-tip svg { width: 0.72em; height: 0.72em; }
+.go-link:hover, button:hover .go-link { color: #fff; }
+.go-link:hover .go-tip, button:hover .go-link .go-tip { background: rgba(255, 255, 255, 0.18); transform: translateX(3px); }
+.go-link:focus-visible { outline: 1px solid var(--orchid); outline-offset: 3px; color: var(--orchid); }
+.go-link:focus-visible .go-tip { background: rgba(231, 166, 214, 0.22); color: var(--orchid); }
+.go-link.muted { color: var(--text-secondary); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) {
+  .go-link:hover .go-tip, button:hover .go-link .go-tip { transform: none; }
 }
 
-/* Registration crosshair — decorative tick near the top-right corner */
-.card::after {
-  content: '';
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  width: 7px;
-  height: 7px;
-  opacity: 0.4;
-  pointer-events: none;
-  background-image:
-    linear-gradient(var(--text-tertiary), var(--text-tertiary)),
-    linear-gradient(var(--text-tertiary), var(--text-tertiary));
-  background-size: 7px 1px, 1px 7px;
-  background-position: center center, center center;
-  background-repeat: no-repeat;
+/* --- Cards: frosted glass over the field (calm refresh, step 1) ---
+   A pane you can see: a faint white body, a lit top edge, a soft shadow that
+   lifts it off the field. The registration crosshair that marked the old sharp
+   cards is gone; on a rounded pane it read as an unlabelled "+". */
+.card {
+  position: relative;
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 6px 18px rgba(0, 0, 0, 0.3);
 }
-/* A card that is an action (a session to start), not a document: no crosshair,
-   which otherwise reads as an unlabelled "+" button. */
-.card.plain::after { display: none; }
-.card.no-mark::after { display: none; }
+/* The page's main card stands in front: a little brighter, rounder, a deeper shadow. */
+.card.raised {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+/* The area's hue: set from the route on <html>; a page with no area (Settings)
+   has none. A card about another area (Today's rail: the rating, the last game)
+   carries its own data-area and its own hue. */
+[data-area="training"] { --area: var(--hue-training); }
+[data-area="insight"]  { --area: var(--hue-insight); }
+[data-area="library"]  { --area: var(--hue-library); }
+
+/* The main card glows faintly in the area's hue, behind the pane. */
+:root[data-area] .card.raised {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 0 120px -30px color-mix(in srgb, var(--area) 18%, transparent);
+}
+/* A card's label carries a small dot of the area's hue. */
+:root[data-area] .card > .micro-label:first-child,
+:root[data-area] .area-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-area] .card > .micro-label:first-child::before,
+:root[data-area] .area-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--area);
+}
+
+/* A card inside a card is a tile, not a second pane: no blur of its own (one
+   blur per stack keeps scrolling smooth on small laptops), no shadow. */
+.card .card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  box-shadow: none;
+}
 
 /* --- Hairline + dotted rules replace filled dividers --- */
 hr {
@@ -386,6 +483,81 @@ tbody td { padding: 9px 10px; }
   }
 }
 
+/* --- Ask Prax: the chat box breathes while Prax is thinking ---
+   A thin orchid border that swells and settles, slow enough to read as
+   breathing rather than blinking. Colour only, no travel, so reduced motion
+   keeps it: it is the "working" signal, and a still border would say "idle". */
+.prax-input {
+  background: var(--surface-2, #1B1920);
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  outline: none;
+}
+.prax-input:focus-visible { border-color: var(--hairline-lit); }
+.prax-input[data-thinking] { animation: prax-breathe 2.8s ease-in-out infinite; }
+@keyframes prax-breathe {
+  0%, 100% { border-color: rgba(231, 166, 214, 0.28); box-shadow: 0 0 0 0 rgba(231, 166, 214, 0); }
+  50%      { border-color: rgba(231, 166, 214, 0.95); box-shadow: 0 0 10px 0 rgba(231, 166, 214, 0.16); }
+}
+/* The same breath, small, beside the working word: one rhythm on the page. */
+.prax-breath-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: var(--orchid);
+  animation: prax-breath-dot 2.8s ease-in-out infinite;
+}
+@keyframes prax-breath-dot {
+  0%, 100% { opacity: 0.3; }
+  50%      { opacity: 1; }
+}
+
+/* --- Frosted: what is not open yet (calm refresh, step 3, Frosted.tsx) ---
+   A neutral outline under frost, with what opens it on top; opened, the real
+   thing clears in from the frost. The progress fill is white, never a hue. */
+.frost {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+/* Filling a card, the card is the frame: no second border inside it. */
+.card > .frost { border: none; background: transparent; border-radius: inherit; }
+.frost-shape { padding: 18px; filter: blur(8px); opacity: 0.6; user-select: none; }
+.frost-block { background: rgba(255, 255, 255, 0.16); border-radius: 6px; }
+.frost-veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.2);
+}
+.frost-track {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+.frost-track > span { display: block; height: 100%; background: var(--text-secondary); border-radius: 4px; }
+.unfrost { animation: prax-unfrost 420ms var(--ease-out) backwards; }
+@keyframes prax-unfrost {
+  from { filter: blur(8px); opacity: 0.35; }
+  to   { filter: blur(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No blur travelling; the answer still arrives rather than snapping in. */
+  @keyframes prax-unfrost {
+    from { opacity: 0.35; }
+    to   { opacity: 1; }
+  }
+}
+
 /* --- Indeterminate progress: a container that fills, over and over ---
    The engine analysing one practice game reports no move-by-move total, so
    there is no honest percentage to draw. This says "working" without claiming
@@ -431,7 +603,28 @@ tbody td { padding: 9px 10px; }
   font-weight: 500;
 }
 .disclose > summary:hover { color: var(--text-primary); }
-.disclose > summary::marker { color: var(--text-tertiary); }
+/* The native ▸ marker is ~9px; draw the app's chevron instead (components/Chevron.tsx). */
+.disclose > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.disclose > summary::-webkit-details-marker { display: none; }
+.disclose > summary::after {
+  content: ""; width: 12px; height: 12px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform var(--dur) var(--ease-out);
+}
+.disclose[open] > summary::after { transform: rotate(180deg); }
+
+/* --- A draggable board inside frosted glass ---
+   react-chessboard draws the piece being dragged with position: fixed, at the
+   pointer. A backdrop-filter on any ancestor makes that ancestor the box fixed
+   elements are placed in, so the piece flew off by the card's own offset (the
+   drill card, the live game). Cards and glass holding a draggable board drop
+   the blur; over the plain black canvas it showed nothing anyway. */
+:is(.card, .glass):has([data-board="drag"]) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* --- Chevron (components/Chevron.tsx): down while closed, up when open --- */
+.chevron { display: inline-block; vertical-align: -2px; flex: none; transition: transform var(--dur) var(--ease-out); }
+.chevron[data-open] { transform: rotate(180deg); }
 .disclose > summary:focus-visible { outline: 1px solid var(--orchid); outline-offset: 2px; }
 
 /* --- Shown only once a weighted grid has stacked (phones): the column a value belongs to --- */
@@ -530,6 +723,42 @@ select option { background: var(--canvas); color: var(--text-primary); }
   outline-offset: 2px;
 }
 
+/* Wide windows (calm refresh, step 1): the sections float in a glass pill over
+   the field; brand and settings sit at the ends with no bar behind them.
+   Scrolled content passes under a dark frosted band that fades out at its
+   bottom edge, so it blurs away instead of showing through the brand. */
+@media (min-width: 861px) {
+  .topnav {
+    height: 72px;
+    background: transparent;
+    border-bottom: none;
+  }
+  .topnav::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: rgba(0, 0, 0, 0.78);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    mask-image: linear-gradient(to bottom, #000 82%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent);
+  }
+  .topnav-menu {
+    align-self: center;
+    padding: 10px 26px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.035);
+    backdrop-filter: blur(18px) saturate(115%);
+    -webkit-backdrop-filter: blur(18px) saturate(115%);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .topnav-link { padding: 2px 0; }
+  .topnav-settings { border-left: none; }
+}
+
 /* Small laptops (1280–1440): the nav keeps its three zones by shortening the end
    zone: chips show their count (the verb is in the accessible name), Settings
    shows its gear, and the sections sit a little closer. */
@@ -576,7 +805,7 @@ select option { background: var(--canvas); color: var(--text-primary); }
   backdrop-filter: blur(28px) saturate(160%);
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 10px;
+  border-radius: 8px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.10),
     inset 0 -1px 0 rgba(255, 255, 255, 0.03),

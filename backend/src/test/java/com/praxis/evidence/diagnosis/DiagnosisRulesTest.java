@@ -106,6 +106,63 @@ class DiagnosisRulesTest {
             assertThat(l.consequence()).isEqualTo("MISSED_MATERIAL");
             assertThat(l.fired()).containsExactly("MISSED_OPPORTUNITY");
         }
+
+        /**
+         * A disputed drill card: Nh5 opened g5-e7 and Qxe7 took the queen. The
+         * queen then forks three pawns from e7, which is why the rules called it a
+         * fork. What cost the queen was the line the move opened.
+         */
+        @Test
+        void openingALineOntoYourOwnQueenIsADiscoveredAttack() {
+            var g = TestGraphs.openedLineToTheQueen();
+            var l = DiagnosisRules.label(g);
+
+            assertThat(l.consequence()).isEqualTo("LOST_MATERIAL");
+            assertThat(l.fired()).containsExactly("CREATED_TACTIC");
+            assertThat(l.motif()).isEqualTo("DISCOVERED_ATTACK");
+            assertThat(DiagnosisRules.openedOnto(g)).isNotNull()
+                    .satisfies(d -> assertThat(d.slider() + "-" + d.target()).isEqualTo("g5-e7"));
+        }
+
+        /** The line clause alone is enough: no geometry, still the move's tactic. */
+        @Test
+        void theLineClauseFiresWithoutGeometry() {
+            var g = TestGraphs.openedLineToTheQueen();
+            var noGeometry = new com.praxis.evidence.graph.EvidenceGraph(g.version(), g.header(), g.p0(), g.best(),
+                    g.played(), g.reply(), g.playedLine(), g.bestLine(), g.cf1(), g.t1(), g.delta(),
+                    java.util.List.of(), g.bestEffects(), g.movedEffects(), g.d1(), false);
+
+            var l = DiagnosisRules.label(noGeometry);
+            assertThat(l.fired()).containsExactly("CREATED_TACTIC");
+            assertThat(l.motif()).isEqualTo("DISCOVERED_ATTACK");
+        }
+
+        /**
+         * The moved piece guarded the queen as well as blocking the line onto it:
+         * one event, and the removed defender already says it (the hand-labelled
+         * Qb3 Bxe2).
+         */
+        @Test
+        void aDefenderThatAlsoBlockedTheLineIsARemovedDefender() {
+            var g = TestGraphs.openedLineToTheQueen();
+            var delta = new java.util.ArrayList<>(g.delta());
+            var q = delta.get(0);
+            delta.set(0, new com.praxis.evidence.graph.EvidenceGraph.DeltaItem(q.kind(), q.square(), q.piece(), q.side(),
+                    q.seeBefore(), q.seeAfter(), java.util.List.of("f6"), java.util.List.of(), null, null));
+            var guarded = new com.praxis.evidence.graph.EvidenceGraph(g.version(), g.header(), g.p0(), g.best(),
+                    g.played(), g.reply(), g.playedLine(), g.bestLine(), g.cf1(), g.t1(), delta,
+                    java.util.List.of(), g.bestEffects(), g.movedEffects(), g.d1(), false);
+
+            assertThat(DiagnosisRules.label(guarded).fired()).containsExactly("REMOVED_DEFENDER");
+        }
+
+        /** A line opened onto a piece R1 does not take is not this clause: the fork stays the motif. */
+        @Test
+        void aLineTheReplyDoesNotUseIsNotTheCause() {
+            var g = TestGraphs.differentThreat();
+            assertThat(DiagnosisRules.openedOnto(g)).isNull();
+            assertThat(DiagnosisRules.label(g).motif()).isEqualTo("FORK");
+        }
     }
 
     @Nested
@@ -165,7 +222,8 @@ class DiagnosisRulesTest {
             var graphs = java.util.List.of(TestGraphs.scholarsMate(), TestGraphs.hangingKnight(),
                     TestGraphs.missedWin(), TestGraphs.twoCauses(), TestGraphs.positional(),
                     TestGraphs.inCheck(), TestGraphs.differentThreat(), TestGraphs.threatCarriedOutLater(),
-                    TestGraphs.moverTakenWithGeometry(-3), TestGraphs.moverTakenWithGeometry(0));
+                    TestGraphs.moverTakenWithGeometry(-3), TestGraphs.moverTakenWithGeometry(0),
+                    TestGraphs.openedLineToTheQueen());
             for (var g : graphs) {
                 var d = DiagnosisRules.diagnose(g);
                 for (var mode : DiagnosisVerifier.Mode.values()) {
@@ -215,6 +273,54 @@ class DiagnosisRulesTest {
             assertThat(d.mechanism()).isEqualTo("UNCLEAR");
             assertThat(d.reasoningChain()).extracting(Diagnosis.Claim::type)
                     .doesNotContain("COUNTERFACTUAL", "THREAT_EXISTS", "MOVED_INTO_ATTACK", "DEFENDER_REMOVED");
+        }
+
+        /** The queen is named first, and the fork is what follows, not the cause. */
+        @Test
+        void theOpenedLineReadsAsTheQueenLost() {
+            var d = DiagnosisRules.diagnose(TestGraphs.openedLineToTheQueen());
+
+            assertThat(d.explanation()).isEqualTo(
+                    "Nh5 opens the line from White's queen on g5 to the queen on e7, and Qxe7 takes the queen."
+                    + " From e7 the queen then also forks d6, a7 and f7, and Black loses 6 pawns' worth of material."
+                    + " After Ng4+, Qxe7 would not be possible.");
+            assertThat(d.motif()).isEqualTo("DISCOVERED_ATTACK");
+            assertThat(d.reasoningChain()).extracting(Diagnosis.Claim::type)
+                    .containsExactly("OPENS_LINE", "CRITICAL_REPLY", "TACTIC_GEOMETRY", "MATERIAL_CHANGE",
+                            "COUNTERFACTUAL", "VISIBILITY");
+        }
+    }
+
+    @Nested
+    @DisplayName("material wording")
+    class Wording {
+
+        /** "6 pawns net" was read as six pawns; the queen is what was lost. */
+        @Test
+        void aMajorPieceLostIsNamed() {
+            var g = TestGraphs.openedLineToTheQueen();
+            assertThat(DiagnosisRules.majorPieceLost(g.reply())).isEqualTo("queen");
+            assertThat(DiagnosisRules.outcomePhrase(g, "Black", false))
+                    .isEqualTo("Black loses the queen, 6 pawns' worth of material in all");
+            assertThat(DiagnosisRules.outcomePhrase(g, "Black", true))
+                    .isEqualTo("Black loses 6 pawns' worth of material");
+        }
+
+        /** A queen traded for a queen is not "loses the queen". */
+        @Test
+        void aPieceThatComesBackIsNotNamed() {
+            var r = new com.praxis.evidence.graph.EvidenceGraph.Reply("a1a2", "Qxd8", "a1", "a2", false, java.util.List.of(),
+                    java.util.List.of(new com.praxis.evidence.graph.EvidenceGraph.Taken("queen", "d8", "Qxd8", 1, 9),
+                            new com.praxis.evidence.graph.EvidenceGraph.Taken("pawn", "e5", "Bxe5", 3, 1)),
+                    java.util.List.of(new com.praxis.evidence.graph.EvidenceGraph.Taken("queen", "d8", "Rxd8", 2, 9)),
+                    1, false, null, 3);
+            assertThat(DiagnosisRules.majorPieceLost(r)).isNull();
+        }
+
+        @Test
+        void onePawnIsSingular() {
+            var d = DiagnosisRules.diagnose(TestGraphs.differentThreat());
+            assertThat(d.explanation()).contains("loses 1 pawn's worth of material").doesNotContain(" net");
         }
     }
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { GoTip } from './GoLink'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -183,7 +184,7 @@ function PatternRow({ p, why }: { p: PracticePattern; why: boolean }) {
                         onClick={() => navigate(o.ply === null ? `/play/review/${o.game_id}` : `/play/review/${o.game_id}?ply=${o.ply}`)}>
                   <span className="mono" style={{ color: 'var(--text-tertiary)', fontSize: '0.72rem' }}>{date}</span>
                   <span style={{ color: 'var(--text-secondary)' }}>{what}</span>
-                  <span className="link" style={{ fontWeight: 500 }}>Review →</span>
+                  <span className="go-link" style={{ fontWeight: 500 }}>Review<GoTip /></span>
                 </button>
               </li>
             )

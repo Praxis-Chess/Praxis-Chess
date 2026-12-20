@@ -26,6 +26,12 @@ import java.util.Map;
  * the graph. When a definition needed an interpretation to become computable,
  * the interpretation is stated next to it. Hand labels (Phase 3's exit) measure
  * whether those interpretations were the right ones.
+ *
+ * <p>The Python mirror ({@code training/src/praxis_eval/rules.py}) is frozen at
+ * the rules the published LoRA v1 labels came from. Since then, only here:
+ * CREATED_TACTIC's line clause and the DISCOVERED_ATTACK motif it gives
+ * ({@link #openedOnto}), and the material wording ({@link #outcomePhrase}). The
+ * verifier did not change, so the verifier parity vectors still hold.
  */
 public final class DiagnosisRules {
 
@@ -125,9 +131,25 @@ public final class DiagnosisRules {
             // is then a side effect of the capture: on 100 hand-labelled mistakes,
             // Rc7+ Bxc7, Nd4 Bxd4 and Re5 Bxe5 were each labelled "moved into
             // attack", and firing both rules made them composite.
+            //
+            // Or the move opened a line from an opponent's piece onto one of the
+            // player's own, and R1 is that piece taking it at once: the move gave
+            // away a discovered attack. Seen on a disputed drill card: 21...Nh5
+            // opened g5-e7 and Qxe7 took the queen. The rules had called it a fork,
+            // because the queen on e7 forks three pawns once it has taken.
             boolean takesTheMover = g.played().to().equals(g.reply().to())
                     && (out.contains("MOVED_INTO_ATTACK") || out.contains("LOSING_CAPTURE"));
-            if (noThreat && !g.geometry().isEmpty() && cf1.parries() && !takesTheMover) {
+            //
+            // When the moved piece was also the defender of that same piece, the
+            // removed defender already says it: one event, described two ways. On
+            // the hand labels, Qb3 Bxe2 (the queen on f3 both guarded e2 and stood
+            // on g4-e2) is "removed defender".
+            var line = openedOnto(g);
+            var defender = removedDefender(g);
+            boolean sameEvent = line != null && out.contains("REMOVED_DEFENDER")
+                    && defender != null && line.target().equals(defender.square());
+            boolean tactic = !g.geometry().isEmpty() || (line != null && !sameEvent);
+            if (noThreat && tactic && cf1.parries() && !takesTheMover) {
                 out.add("CREATED_TACTIC");
             }
         }
@@ -180,6 +202,38 @@ public final class DiagnosisRules {
         return null;
     }
 
+    /**
+     * The Δ item for a line the move opened from an opponent's piece onto one of
+     * the player's own, when R1 is that piece taking there at once and the target
+     * went from safe to losing.
+     *
+     * <p>Not the moved piece itself: a piece moved onto an open line is
+     * MOVED_INTO_ATTACK, not something the move uncovered.
+     */
+    public static EvidenceGraph.DeltaItem openedOnto(EvidenceGraph g) {
+        var r = g.reply();
+        String player = g.header().player();
+        if (r == null || r.from() == null || r.to() == null || player == null) return null;
+        for (var d : g.delta()) {
+            if (!"LINE_OPENED".equals(d.kind()) || player.equalsIgnoreCase(d.side())) continue;
+            if (!r.from().equals(d.slider()) || !r.to().equals(d.target())) continue;
+            if (d.target().equals(g.played().to())) continue;
+            boolean loose = g.delta().stream().anyMatch(x -> "NOW_LOOSE".equals(x.kind())
+                    && d.target().equals(x.square()) && player.equalsIgnoreCase(x.side()));
+            boolean takenAtOnce = r.losses().stream().anyMatch(l -> l.ply() == 1 && d.target().equals(l.square()));
+            if (loose && takenAtOnce) return d;
+        }
+        return null;
+    }
+
+    /** The player's piece on a square the move left losing, from Δ; "piece" when Δ does not say. */
+    private static String looseOn(EvidenceGraph g, String square) {
+        for (var d : g.delta()) {
+            if ("NOW_LOOSE".equals(d.kind()) && square.equals(d.square()) && d.piece() != null) return d.piece();
+        }
+        return "piece";
+    }
+
     /** Motif, from geometry first — never from a label. */
     static String motif(EvidenceGraph g, String consequence, String mechanism) {
         // Abstention first. A pin that wins nothing within the horizon is not the
@@ -187,6 +241,10 @@ public final class DiagnosisRules {
         // mistakes, six positional ones were being labelled "pin" this way.
         if ("NOT_CONCRETE".equals(consequence)) return "POSITIONAL";
         if ("MATED".equals(consequence) && g.backRankMate()) return "BACK_RANK";
+        // The line the move opened comes before any geometry R1 then has: the
+        // queen that takes on e7 forks three pawns from there, but what cost the
+        // queen was the line, not the fork.
+        if ("CREATED_TACTIC".equals(mechanism) && openedOnto(g) != null) return "DISCOVERED_ATTACK";
         if (!g.geometry().isEmpty() && !consequence.startsWith("MISSED")) {
             return g.geometry().get(0).kind();
         }
@@ -240,7 +298,7 @@ public final class DiagnosisRules {
                     chain.add(outcome(g));
                     explanation = "Before " + m + ", " + opponent + " already threatened " + threat + ". "
                             + m + " does not deal with it: after " + r1 + ", " + threat
-                            + " still comes, and " + outcomePhrase(g, player) + ".";
+                            + " still comes, and " + outcomePhrase(g, player, false) + ".";
                     break;
                 }
                 chain.add(claim("THREAT_EXISTS", args("move", r1, "cost", g.t1().replyCost()), List.of("T1"),
@@ -251,7 +309,7 @@ public final class DiagnosisRules {
                 chain.add(outcome(g));
                 chain.add(counterfactual(g));
                 explanation = "Before " + m + ", " + opponent + " already threatened " + r1 + ". "
-                        + m + " does not deal with it: " + r1 + " follows, and " + outcomePhrase(g, player) + ". "
+                        + m + " does not deal with it: " + r1 + " follows, and " + outcomePhrase(g, player, false) + ". "
                         + afterBest(g) + ".";
             }
             case "REMOVED_DEFENDER" -> {
@@ -267,7 +325,7 @@ public final class DiagnosisRules {
                 if (g.cf1().parries()) chain.add(counterfactual(g));
                 explanation = m + " moves the " + g.played().piece() + " off " + g.played().from()
                         + ", where it was defending the " + d.piece() + " on " + d.square() + ". "
-                        + r1 + " follows, and " + outcomePhrase(g, player) + "."
+                        + r1 + " follows, and " + outcomePhrase(g, player, false) + "."
                         + (g.cf1().parries() ? " " + afterBest(g) + "." : "");
             }
             case "MOVED_INTO_ATTACK" -> {
@@ -279,7 +337,7 @@ public final class DiagnosisRules {
                 chain.add(outcome(g));
                 if (g.cf1().parries()) chain.add(counterfactual(g));
                 explanation = m + " puts the " + g.played().piece() + " on " + g.played().to()
-                        + ", where it can be won. " + r1 + " follows, and " + outcomePhrase(g, player) + "."
+                        + ", where it can be won. " + r1 + " follows, and " + outcomePhrase(g, player, false) + "."
                         + (g.cf1().parries() ? " " + afterBest(g) + "." : "");
             }
             case "LOSING_CAPTURE" -> {
@@ -290,9 +348,34 @@ public final class DiagnosisRules {
                 chain.add(critical(g));
                 chain.add(outcome(g));
                 explanation = m + " starts an exchange on " + g.played().to() + " that loses material. "
-                        + r1 + " follows, and " + outcomePhrase(g, player) + ".";
+                        + r1 + " follows, and " + outcomePhrase(g, player, false) + ".";
             }
             case "CREATED_TACTIC" -> {
+                var line = openedOnto(g);
+                if (line != null) {
+                    String lost = looseOn(g, line.target());
+                    chain.add(claim("OPENS_LINE",
+                            args("slider", line.slider(), "target", line.target(), "move", m),
+                            List.of("Δ" + (g.delta().indexOf(line) + 1)),
+                            m + " opens the line from " + line.slider() + " to " + line.target() + "."));
+                    chain.add(critical(g));
+                    // Geometry R1 has from where it lands is said, as what follows.
+                    var then = g.geometry().stream().filter(x -> x.by().equals(g.reply().to())).findFirst();
+                    then.ifPresent(x -> chain.add(claim("TACTIC_GEOMETRY",
+                            args("kind", x.kind(), "by", x.by(), "targets", x.targets(), "move", r1),
+                            List.of("G" + (g.geometry().indexOf(x) + 1)),
+                            r1 + " is then also a " + x.kind().toLowerCase().replace('_', ' ') + ".")));
+                    chain.add(outcome(g));
+                    chain.add(counterfactual(g));
+                    explanation = m + " opens the line from " + opponent + "'s " + line.piece() + " on "
+                            + line.slider() + " to the " + lost + " on " + line.target() + ", and " + r1
+                            + " takes the " + lost + "."
+                            + then.map(x -> " From " + x.by() + " the " + x.piece() + " then also "
+                                    + verb(x.kind()) + " " + list(x.targets()) + ", and ").orElse(" ")
+                            + (then.isPresent() ? outcomePhrase(g, player, true) : cap(outcomePhrase(g, player, true)))
+                            + ". " + afterBest(g) + ".";
+                    break;
+                }
                 var t = g.geometry().get(0);
                 chain.add(claim("TACTIC_GEOMETRY",
                         args("kind", t.kind(), "by", t.by(), "targets", t.targets(), "move", r1),
@@ -303,7 +386,7 @@ public final class DiagnosisRules {
                 chain.add(counterfactual(g));
                 explanation = m + " allows " + r1 + ", a " + t.kind().toLowerCase().replace('_', ' ')
                         + " by the " + t.piece() + " on " + t.by() + " against " + String.join(" and ", t.targets())
-                        + ", and " + outcomePhrase(g, player) + ". " + afterBest(g) + ".";
+                        + ", and " + outcomePhrase(g, player, false) + ". " + afterBest(g) + ".";
             }
             case "MISSED_OPPORTUNITY" -> {
                 var best = g.bestLine();
@@ -323,14 +406,14 @@ public final class DiagnosisRules {
                 // which is about threats — would be a claim the verifier cannot
                 // check honestly.
                 explanation = b + (mates ? " would have forced mate" : " would have won "
-                        + (-best.netLoss()) + (best.netLoss() == -1 ? " pawn" : " pawns") + " net")
+                        + (-best.netLoss()) + (best.netLoss() == -1 ? " pawn's" : " pawns'") + " worth of material")
                         + ", and the move played misses it.";
             }
             default -> {
                 // Composite or unclear: state what happened, name no cause.
                 chain.add(critical(g));
                 chain.add(outcome(g));
-                explanation = r1 + " follows " + m + ", and " + outcomePhrase(g, player) + ".";
+                explanation = r1 + " follows " + m + ", and " + outcomePhrase(g, player, false) + ".";
             }
         }
         chain.add(visibility(g));
@@ -382,14 +465,50 @@ public final class DiagnosisRules {
                 + (g.cf1().legalAfterBest() ? " would not work" : " would not be possible");
     }
 
-    private static String outcomePhrase(EvidenceGraph g, String player) {
+    /**
+     * What the played line costs, in words a player reads at a glance: "Black
+     * loses the queen, 6 pawns' worth of material in all". "6 pawns net" was read
+     * as six pawns.
+     *
+     * @param pieceNamed the prose already names the piece lost, so it is not named again
+     */
+    static String outcomePhrase(EvidenceGraph g, String player, boolean pieceNamed) {
         var r = g.reply();
         if (r.mate() && r.mateIn() != null) return "it is mate in " + r.mateIn();
         if (g.playedLine().mateAgainstPlayer()) return "it leads to a forced mate";
         if (r.netLoss() > 0) {
-            return player + " loses " + r.netLoss() + (r.netLoss() == 1 ? " pawn" : " pawns") + " net";
+            String worth = r.netLoss() + (r.netLoss() == 1 ? " pawn's" : " pawns'") + " worth of material";
+            String big = pieceNamed ? null : majorPieceLost(r);
+            return big == null ? player + " loses " + worth : player + " loses the " + big + ", " + worth + " in all";
         }
         return "no material changes hands within the horizon";
+    }
+
+    /**
+     * The queen or rook the played line loses, when nothing as valuable comes
+     * back. A queen traded for a queen is not "loses the queen".
+     */
+    static String majorPieceLost(EvidenceGraph.Reply r) {
+        var biggest = r.losses().stream().max(java.util.Comparator.comparingInt(EvidenceGraph.Taken::value));
+        if (biggest.isEmpty() || biggest.get().value() < 5) return null;
+        int value = biggest.get().value();
+        boolean returned = r.gains().stream().anyMatch(x -> x.value() >= value);
+        return returned ? null : biggest.get().piece();
+    }
+
+    private static String verb(String kind) {
+        return switch (kind) {
+            case "FORK" -> "forks";
+            case "PIN" -> "pins";
+            case "SKEWER" -> "skewers";
+            default -> "attacks";
+        };
+    }
+
+    /** "d6, a7 and f7". */
+    private static String list(List<String> items) {
+        if (items.size() <= 1) return String.join("", items);
+        return String.join(", ", items.subList(0, items.size() - 1)) + " and " + items.get(items.size() - 1);
     }
 
     private static String effectId(EvidenceGraph g, String kind) {

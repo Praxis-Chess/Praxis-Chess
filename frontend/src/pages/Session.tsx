@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams, useNavigate } from 'react-router-dom'
+import { GoLink } from '../components/GoLink'
+import { Frosted } from '../components/Frosted'
+import { ExplanationActions } from '../components/ExplanationActions'
+import { useParams, useNavigate } from 'react-router-dom'
 import { ThemedBoard } from '../components/ThemedBoard'
 import { Chess, type Square } from 'chess.js'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -49,13 +52,30 @@ function CardView({ card, sessionId, onRated }: {
   const [correct, setCorrect] = useState(false)
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null)
 
+  // The move you played, drawn on the board by default; clicking it in the
+  // sentence below hides or shows it. It stays beside the answer once revealed.
+  const [showPlayed, setShowPlayed] = useState(true)
+  const playedMove = useMemo(() => playedSquares(card.fen_position, card.move_played), [card.fen_position, card.move_played])
+
   const answerArrow = useMemo(() => {
-    if (stage === 'solving' || !card.better_move) return []
-    const from = card.better_move.slice(0, 2)
-    const to   = card.better_move.slice(2, 4)
+    const arrows: [string, string, string][] = []
+    if (showPlayed && playedMove) arrows.push([playedMove.from, playedMove.to, 'rgba(201, 129, 114, 0.9)'])
+    if (stage !== 'solving' && card.better_move) {
+      arrows.push([card.better_move.slice(0, 2), card.better_move.slice(2, 4), 'rgba(185, 217, 108, 0.9)'])
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return [[from, to, 'rgba(185, 217, 108, 0.9)']] as any[]
-  }, [stage, card.better_move])
+    return arrows as any[]
+  }, [stage, card.better_move, showPlayed, playedMove])
+
+  const playedToggle = (
+    <button type="button" className="link" aria-pressed={showPlayed} onClick={() => setShowPlayed(v => !v)}
+            disabled={!playedMove}
+            aria-label={`${card.move_played}, the move you played: ${showPlayed ? 'hide' : 'show'} its arrow on the board`}
+            title={showPlayed ? 'Hide this move on the board' : 'Show this move on the board'}
+            style={{ color: 'var(--red)', fontWeight: 700, fontSize: 'inherit', textDecorationStyle: 'dotted' }}>
+      {card.move_played}
+    </button>
+  )
 
   // Highlight selected square + valid destination dots
   const squareStyles = useMemo(() => {
@@ -206,16 +226,22 @@ function CardView({ card, sessionId, onRated }: {
               Find the best move for {card.player_color}
             </div>
             <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 16 }}>
-              You played <b style={{ color: 'var(--red)' }}>{card.move_played}</b>. There was something better.
+              You played {playedToggle}. There was something better.
             </div>
-            <button className="secondary" style={{ fontSize: '0.8rem' }} onClick={reveal}>
-              Show answer
-            </button>
+            {/* Calm refresh: the answer waits under frost. The frost holds a shape
+                only, never the move: blurred text can still be read. */}
+            <Frosted locked shape="answer" label="The answer, hidden until you ask for it"
+                     detail="Try it on the board first"
+                     action={(
+                       <button className="secondary" style={{ fontSize: '0.8rem' }} onClick={reveal}>
+                         Show answer
+                       </button>
+                     )} />
           </>
         )}
 
         {stage === 'rating' && (
-          <>
+          <Frosted locked={false} shape="answer" label="The answer">
             {correct ? (
               <div style={{ fontWeight: 700, color: 'var(--gain)', marginBottom: 8 }}>✓ Correct!</div>
             ) : (
@@ -226,14 +252,15 @@ function CardView({ card, sessionId, onRated }: {
             )}
             {card.game_id && (
               <div style={{ marginBottom: 12 }}>
-                <Link to={`/games/${card.game_id}`} style={{ fontSize: '0.8rem' }}>Open the game →</Link>
+                <GoLink to={`/games/${card.game_id}`} style={{ fontSize: '0.8rem' }}>Open the game</GoLink>
               </div>
             )}
             {card.explanation && (
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 18 }}>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 10 }}>
                 {card.explanation}
               </p>
             )}
+            <ExplanationActions card={card} />
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 10 }}>
               How well did you recall this?
             </div>
@@ -248,7 +275,7 @@ function CardView({ card, sessionId, onRated }: {
               <RatingButton rating="GOOD"   label="Good"   sublabel="Recalled"  onClick={() => { setRateError(null); record('GOOD') }}  />
               <RatingButton rating="EASY"   label="Easy"   sublabel="Effortless" onClick={() => { setRateError(null); record('EASY') }} />
             </div>
-          </>
+          </Frosted>
         )}
       </div>
     </div>
@@ -335,7 +362,7 @@ export function Session() {
       ) : cardLoading ? (
         <LoadingSpinner label="Loading next card…" />
       ) : card ? (
-        <div className="card" style={{ padding: 0 }}>
+        <div className="card raised" style={{ padding: 0 }}>
           <CardView key={`${sessionId}-${cardKey}`} card={card} sessionId={sessionId!} onRated={onRated} />
         </div>
       ) : (
@@ -345,4 +372,20 @@ export function Session() {
       )}
     </div>
   )
+}
+
+/**
+ * The squares of the move that was played, from the position before it. The
+ * move is stored as SAN ("Rxf8"), sometimes with its number ("24...Rxf8"),
+ * and older rows hold UCI ("f1f8"); null when it cannot be read.
+ */
+function playedSquares(fen: string, move: string | null | undefined): { from: string; to: string } | null {
+  if (!move) return null
+  const san = move.replace(/^\d+\.(\.\.)?\s*/, '').trim()
+  try {
+    const m = new Chess(fen).move(san)
+    if (m) return { from: m.from, to: m.to }
+  } catch { /* not SAN in this position */ }
+  const uci = /^([a-h][1-8])([a-h][1-8])/.exec(san)
+  return uci ? { from: uci[1], to: uci[2] } : null
 }

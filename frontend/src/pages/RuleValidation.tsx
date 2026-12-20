@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { GoLink } from '../components/GoLink'
+import { Disputes } from '../components/ExplanationActions'
 import { scrollBehavior } from '../lib/motion'
-import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { LabelCard, MechanismScore, RuleReport } from '../api/types'
@@ -105,10 +106,12 @@ export default function RuleValidation() {
           </span>
         )}
         {build.isError && <span role="alert" className="error">{(build.error as Error).message}</span>}
-        <Link to="/library" className="muted" style={{ marginLeft: 'auto' }}>Evidence lab is on each game →</Link>
+        <GoLink to="/library" className="muted" style={{ marginLeft: 'auto' }}>Evidence lab is on each game</GoLink>
       </section>
 
       <LibraryDiagnosis />
+
+      <Disputes />
 
       {rep && rep.stale > 0 && (
         <section className="card" aria-label="Out of date"

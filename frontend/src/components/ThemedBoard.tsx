@@ -6,13 +6,14 @@ import { Chessboard } from 'react-chessboard'
  * bone and graphite squares (`--board-light`, `--board-dark`), a hairline edge,
  * a 2px radius. Callers pass everything else (position, orientation, arrows,
  * square highlights, size); the theme is applied last so no board drifts.
- * `data-board` marks the root for the density harness.
+ * `data-board` marks the root for the density harness; "drag" marks a board
+ * whose pieces can be dragged (react-chessboard's default), see index.css.
  */
 type Props = Omit<ComponentProps<typeof Chessboard>, 'customDarkSquareStyle' | 'customLightSquareStyle' | 'customBoardStyle'>
 
 export function ThemedBoard(props: Props) {
   return (
-    <div data-board="">
+    <div data-board={props.arePiecesDraggable === false ? '' : 'drag'}>
       <Chessboard
         {...props}
         customDarkSquareStyle={{ backgroundColor: 'var(--board-dark)' }}

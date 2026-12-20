@@ -27,7 +27,9 @@ public record CardDto(
         LocalDate dueDate,
         int reviewCount,
         int lapseCount,
-        UUID gameId
+        UUID gameId,
+        /** The mistake's ply in its game: with gameId, the position's stable name. */
+        Integer ply
 ) {
     public static CardDto from(Card card) {
         return from(card, null);
@@ -57,7 +59,8 @@ public record CardDto(
                 card.getDueDate(),
                 card.getReviewCount(),
                 card.getLapseCount(),
-                e != null && e.getGame() != null ? e.getGame().getId() : null
+                e != null && e.getGame() != null ? e.getGame().getId() : null,
+                e != null ? e.getMoveNumber() : null
         );
     }
 }

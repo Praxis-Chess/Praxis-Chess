@@ -35,8 +35,9 @@ public record MoveErrorDto(
         static Verified of(MistakeEvidence e) {
             var d = GraphJson.readDiagnosis(e.getRuleDiagnosisJson());
             // Phase 9b: the trained model's commentary, only when every claim of it
-            // passed the verifier; a failed answer never reaches the page.
-            boolean checked = Boolean.TRUE.equals(e.getCommentaryVerified());
+            // passed the verifier, and names the queen or rook R1 takes at once; a
+            // failed answer never reaches the page.
+            boolean checked = e.commentaryShown();
             return new Verified(e.getRuleConsequence(), e.getRuleMechanism(), e.getRuleMotif(),
                     d.explanation(), e.isRuleDiagnosisVerified(),
                     checked ? e.getCommentary() : null, checked ? e.getCommentaryModel() : null);

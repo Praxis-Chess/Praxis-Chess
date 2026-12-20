@@ -227,3 +227,29 @@ test.describe('Rule validation', () => {
     })
   })
 })
+
+// Option 2's review list: what the player reported, with the way back to the game.
+test.describe('Explanations you reported', () => {
+  test.beforeEach(async ({ api }) => {
+    api.json('/api/diagnosis/next', data.labelCard)
+    api.json('/api/diagnosis/report', data.ruleReport)
+  })
+
+  test('lists each report with the text shown, the note and a link to the position', async ({ page, api }) => {
+    api.json('/api/disputes', [{ id: 'd1', game_id: 'a1000000-0000-4000-8000-000000000002', ply: 41,
+      move_played: 'Nh5', explanation: 'Nh5 allows Qxe7, a fork.', note: 'It loses the queen.', created_at: '2026-11-03T08:00:00Z' }])
+    await page.goto('/labels')
+    const list = page.getByRole('region', { name: 'Explanations you reported' })
+    await expect(list).toContainText('Nh5')
+    await expect(list).toContainText('Shown: Nh5 allows Qxe7, a fork.')
+    await expect(list).toContainText('Your note: It loses the queen.')
+    await expect(list.getByRole('link', { name: 'Open the game' }))
+      .toHaveAttribute('href', '/games/a1000000-0000-4000-8000-000000000002?ply=41')
+  })
+
+  test('with nothing reported, the section is absent', async ({ page }) => {
+    await page.goto('/labels')
+    await expect(page.getByRole('heading', { name: 'Rule validation' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Explanations you reported' })).toHaveCount(0)
+  })
+})

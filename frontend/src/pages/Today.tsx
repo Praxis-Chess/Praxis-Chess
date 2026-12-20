@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { GoLink } from '../components/GoLink'
+import { Chevron } from '../components/Chevron'
 import { FirstRunSample } from '../sample/FirstRunSample'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
@@ -106,10 +108,10 @@ function InsightCard({ insight, onStartSession }: { insight: TodayInsight; onSta
   const position = top?.positions[0]
 
   return (
-    <div className="card" style={{ padding: '28px 24px', display: 'grid', gap: 24,
+    <div className="card raised" style={{ padding: '28px 24px', display: 'grid', gap: 24,
                                     gridTemplateColumns: position ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)', alignItems: 'start' }}>
     <div>
-      <div style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.08em',
+      <div className="area-dot" style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.08em',
                     color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 12 }}>
         Today's focus
       </div>
@@ -134,9 +136,9 @@ function InsightCard({ insight, onStartSession }: { insight: TodayInsight; onSta
         data-disclose aria-expanded={evidenceOpen} aria-controls="today-evidence"
         onClick={() => { setEvidenceOpen(o => !o); praxInteract('EVIDENCE_OPENED') }}
         className="secondary"
-        style={{ fontSize: '0.75rem', padding: '4px 10px', color: 'var(--text-muted)' }}
+        style={{ fontSize: '0.75rem', padding: '4px 10px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
       >
-        {evidenceOpen ? 'Hide' : 'Show'} evidence ▾
+        {evidenceOpen ? 'Hide' : 'Show'} evidence <Chevron open={evidenceOpen} size={12} />
       </button>
 
       {evidenceOpen && (
@@ -144,9 +146,9 @@ function InsightCard({ insight, onStartSession }: { insight: TodayInsight; onSta
           <EvidenceRow label={insight.evidence.metric} value={insight.evidence.value} />
           <EvidenceRow label="Sample size" value={`${insight.evidence.sample_size} games`} />
           {/* Where the claim is measured against your own rate (F3): the report's phase bars. */}
-          <Link to="/insights/patterns#where-they-happen" style={{ display: 'inline-block', marginTop: 10, fontSize: '0.8rem' }}>
-            Where your mistakes happen →
-          </Link>
+          <GoLink to="/insights/patterns#where-they-happen" style={{ marginTop: 10, fontSize: '0.8rem' }}>
+            Where your mistakes happen
+          </GoLink>
         </div>
       )}
     </div>

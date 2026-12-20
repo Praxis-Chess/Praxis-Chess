@@ -251,7 +251,7 @@ test.describe('Play & Improve: the next game first', () => {
     const play = new PlayPage(page)
     await play.open()
     await expect(play.takeaway).toHaveText('Next game: default opponent as White · engine skill 5 of 20')
-    await expect(play.main.getByRole('link', { name: 'Your games →' })).toHaveAttribute('href', '/library')
+    await expect(play.main.getByRole('link', { name: 'Your games' })).toHaveAttribute('href', '/library')
     await expect(play.opponentPanel).toHaveCount(0)
   })
 

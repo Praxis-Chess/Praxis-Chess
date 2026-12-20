@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CopyButton } from './CopyButton'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { BackupResult, BackupSnapshot } from '../api/types'
@@ -40,12 +41,6 @@ function resultText(r: BackupResult): string {
 }
 
 function Command({ label, text }: { label: string; text: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => {
-    navigator.clipboard?.writeText(text)
-      .then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500) })
-      .catch(() => { /* the command stays selectable */ })
-  }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span style={muted}>{label}</span>
@@ -54,9 +49,7 @@ function Command({ label, text }: { label: string; text: string }) {
           flex: 1, minWidth: 0, overflowX: 'auto', whiteSpace: 'nowrap', padding: '6px 8px',
           fontSize: '0.75rem', background: 'var(--surface-2, rgba(127,127,127,0.08))', borderRadius: 4,
         }}>{text}</code>
-        <button className="secondary" onClick={copy} style={{ fontSize: '0.75rem', padding: '4px 10px' }}>
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+        <CopyButton text={text} label={`Copy: ${label}`} />
       </div>
     </div>
   )

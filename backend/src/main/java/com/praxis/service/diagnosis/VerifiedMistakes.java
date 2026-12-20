@@ -65,10 +65,16 @@ public class VerifiedMistakes {
         this.evidence = evidence;
     }
 
-    /** The player's current Chess.com mistakes, game loaded, each with its diagnosis. */
+    /**
+     * The player's current Chess.com mistakes, game loaded, each with its diagnosis:
+     * the patterns, insights and reports read these. Only rated standard games
+     * (GameKind): a coach game's mistakes are still drilled, through the cards,
+     * but do not shape the patterns.
+     */
     public List<Mistake> forUser(String username) {
         Map<String, Diagnosis> byPosition = index(evidence.findByUsername(username));
         return moveErrors.findAllByUsernameWithGame(username).stream()
+                .filter(e -> e.getGame().countsInStats())
                 .map(e -> new Mistake(e, byPosition.get(key(e.getGame().getId(), e.getMoveNumber()))))
                 .toList();
     }
@@ -98,7 +104,7 @@ public class VerifiedMistakes {
         if (e == null) return null;
         if (e.getGraphVersion() < EvidenceGraphBuilder.GRAPH_VERSION) return null;   // older rules: rebuilt on the next look
         if (e.getRuleDiagnosisJson() == null || !e.isRuleDiagnosisVerified()) return null;
-        String commentary = Boolean.TRUE.equals(e.getCommentaryVerified()) ? e.getCommentary() : null;
+        String commentary = e.commentaryShown() ? e.getCommentary() : null;
         String explanation;
         try {
             explanation = GraphJson.readDiagnosis(e.getRuleDiagnosisJson()).explanation();

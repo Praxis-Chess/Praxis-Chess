@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { GoLink } from './GoLink'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { StaticBoard } from './StaticBoard'
@@ -46,7 +46,7 @@ export function TeachingEmpty({ title, promise, note, action, label, compact, li
         {compact ? (
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}>
             <span className="mono">{synced} synced · {analysed} analysed</span>
-            {link && <Link to={link.to} style={{ fontSize: '0.78rem' }}>{link.text}</Link>}
+            {link && <GoLink to={link.to} style={{ fontSize: '0.78rem' }}>{link.text}</GoLink>}
           </p>
         ) : (
           <ul aria-label="Built from" style={{ listStyle: 'none', margin: '4px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.82rem' }}>
@@ -87,7 +87,7 @@ function Step({ done, text, fix }: { done: boolean; text: string; fix?: { to: st
     <li style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
       <span aria-hidden="true" style={{ width: 14, color: done ? 'var(--green)' : 'var(--text-tertiary)' }}>{done ? '✓' : '–'}</span>
       <span style={{ color: done ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{text}</span>
-      {fix && <Link to={fix.to} style={{ fontSize: '0.75rem' }}>{fix.text} →</Link>}
+      {fix && <GoLink to={fix.to} style={{ fontSize: '0.75rem' }}>{fix.text}</GoLink>}
     </li>
   )
 }

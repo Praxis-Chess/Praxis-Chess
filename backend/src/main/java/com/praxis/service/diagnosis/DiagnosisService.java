@@ -3,6 +3,7 @@ package com.praxis.service.diagnosis;
 import com.praxis.domain.MistakeEvidence;
 import com.praxis.domain.MoveError;
 import com.praxis.evidence.EvidenceEngine;
+import com.praxis.evidence.diagnosis.CommentaryCoverage;
 import com.praxis.evidence.diagnosis.Diagnosis;
 import com.praxis.evidence.diagnosis.DiagnosisRules;
 import com.praxis.evidence.diagnosis.DiagnosisVerifier;
@@ -127,6 +128,20 @@ public class DiagnosisService {
 
     /** The graph and everything derived from it: the rules' verdict and the budget. Never the hand labels. */
     private static void applyGraph(MistakeEvidence e, EvidenceGraph g) {
+        var r3 = Representations.render(g, Representations.Level.R3);
+        e.setPlayedSan(g.played().san());
+        e.setGraphJson(GraphJson.write(g));
+        e.setGraphVersion(g.version());
+        e.setEngineDepth(g.header().depth());
+        applyRules(e, g);
+        e.setItemCount(r3.items());
+        e.setTokenEstimate(r3.tokens());
+        e.setWithinBudget(r3.items() <= GraphBudget.MAX_ITEMS && r3.tokens() <= GraphBudget.MAX_TOKENS);
+        e.setBuiltAt(OffsetDateTime.now());
+    }
+
+    /** The rules' verdict on a graph, verified, and whether the commentary names what R1 takes. */
+    private static void applyRules(MistakeEvidence e, EvidenceGraph g) {
         var labels = DiagnosisRules.label(g);
         Diagnosis d = DiagnosisRules.diagnose(g);
         var report = DiagnosisVerifier.verify(g, d, DiagnosisVerifier.Mode.CITATION);
@@ -136,11 +151,6 @@ public class DiagnosisService {
             log.warn("[diagnosis] rules' own diagnosis failed verification for {} ply {}: {}",
                     e.getGameId(), e.getMoveNumber(), report.violations());
         }
-        var r3 = Representations.render(g, Representations.Level.R3);
-        e.setPlayedSan(g.played().san());
-        e.setGraphJson(GraphJson.write(g));
-        e.setGraphVersion(g.version());
-        e.setEngineDepth(g.header().depth());
         e.setRuleConsequence(labels.consequence());
         e.setRuleMechanisms(String.join(",", labels.fired()));
         e.setRuleMechanism(labels.mechanism());
@@ -149,10 +159,42 @@ public class DiagnosisService {
         e.setRuleVisibility(labels.visibility());
         e.setRuleDiagnosisJson(GraphJson.write(d));
         e.setRuleDiagnosisVerified(report.passed());
-        e.setItemCount(r3.items());
-        e.setTokenEstimate(r3.tokens());
-        e.setWithinBudget(r3.items() <= GraphBudget.MAX_ITEMS && r3.tokens() <= GraphBudget.MAX_TOKENS);
-        e.setBuiltAt(OffsetDateTime.now());
+        if (e.getCommentary() != null) e.setCommentaryCovers(CommentaryCoverage.covers(g, e.getCommentary()));
+    }
+
+    /** Everything applyRules writes, to tell whether a re-run changed anything. */
+    private static List<Object> ruleState(MistakeEvidence e) {
+        return java.util.Arrays.asList(e.getRuleConsequence(), e.getRuleMechanisms(), e.getRuleMechanism(),
+                e.isRuleComposite(), e.getRuleMotif(), e.getRuleVisibility(), e.getRuleDiagnosisJson(),
+                e.isRuleDiagnosisVerified(), e.getCommentaryCovers());
+    }
+
+    /**
+     * Re-apply the current rules to every stored current graph, in place: rules
+     * only, no engine and no model. A rule fix then reaches every diagnosis the
+     * next time the app starts, instead of only graphs built after it. A row
+     * that changes is archived first, so the earlier verdict stays on record.
+     *
+     * @return how many rows changed
+     */
+    public synchronized int relabel() {
+        int changed = 0;
+        for (MistakeEvidence e : evidence.findByUsername(user())) {
+            if (e.getGraphVersion() < EvidenceGraphBuilder.GRAPH_VERSION) continue;   // rebuilt, not relabelled
+            EvidenceGraph g;
+            try {
+                g = GraphJson.readGraph(e.getGraphJson());
+            } catch (RuntimeException unreadable) {
+                continue;
+            }
+            List<Object> before = ruleState(e);
+            applyRules(e, g);
+            if (before.equals(ruleState(e))) continue;
+            evidence.archive(e.getId(), "rules");
+            evidence.save(e);
+            changed++;
+        }
+        return changed;
     }
 
     /**
@@ -318,6 +360,7 @@ public class DiagnosisService {
         e.setCommentary(r.explanation());
         e.setCommentaryModel(r.model());
         e.setCommentaryVerified(r.verified());
+        e.setCommentaryCovers(CommentaryCoverage.covers(GraphJson.readGraph(e.getGraphJson()), r.explanation()));
         e.setCommentaryAt(OffsetDateTime.now());
         evidence.save(e);
         return true;

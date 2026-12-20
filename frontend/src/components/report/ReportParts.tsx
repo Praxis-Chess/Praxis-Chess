@@ -105,58 +105,6 @@ export function HelpLine({ about, children, heading }: { about: string; children
   return <>{heading}{button}{panel}</>
 }
 
-export interface BarRow {
-  key: string
-  label: string
-  value: number
-  text: string
-  /** False: fewer than the sample threshold behind it; drawn faded, never ranked. */
-  enough?: boolean
-}
-
-/**
- * Bars that can be compared, against a stated baseline: every track has the
- * same width, and the baseline is a tick at the same place on every track. The
- * bright bar is `highlight` (the finding the section leads with), or else every
- * bar above the baseline. A row with too little behind it is faded. The value
- * sits right after its bar, so the eye doesn't travel.
- */
-export function Bars({ rows, baseline, max, highlight }: {
-  rows: BarRow[]; baseline?: number; max?: number; highlight?: string | null
-}) {
-  const top = Math.max(1e-9, max ?? Math.max(...rows.map(r => r.value), baseline ?? 0))
-  const at = (v: number) => `${Math.max(0, Math.min(100, (100 * v) / top))}%`
-  return (
-    // One grid for all rows, so every track starts and ends at the same place.
-    <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', rowGap: 8, columnGap: 12,
-                 gridTemplateColumns: 'minmax(min-content, 6.5rem) minmax(3rem, 9rem) max-content' }}>
-      {rows.map(r => {
-        const above = baseline != null && r.value > baseline
-        const bright = highlight !== undefined ? r.key === highlight : above
-        return (
-          <li key={r.key} data-above={above || undefined} data-highlight={bright || undefined}
-              style={{ display: 'grid', gridColumn: '1 / -1', gridTemplateColumns: 'subgrid',
-                       alignItems: 'center', fontSize: '0.8rem', opacity: r.enough === false ? 0.5 : 1 }}>
-            <span style={{ overflowWrap: 'break-word', color: bright ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{r.label}</span>
-            <div aria-hidden="true" style={{ position: 'relative', height: 8, background: 'var(--hairline)', borderRadius: 3 }}>
-              <div style={{ width: at(r.value), height: '100%', borderRadius: 3,
-                            background: bright ? 'color-mix(in srgb, var(--text-primary) 62%, transparent)' : 'var(--grey-3)' }} />
-              {baseline != null && (
-                <div style={{ position: 'absolute', left: at(baseline), top: -4, bottom: -4, width: 2,
-                              background: 'var(--text-primary)' }} />
-              )}
-            </div>
-            <span className="mono" style={{ fontSize: '0.75rem', color: bright ? 'var(--text-primary)' : 'var(--text-secondary)',
-                                            fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-              {r.text}{r.enough === false ? ' · few' : ''}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
 const PHONE = 560
 const POPOVER_W = 212
 

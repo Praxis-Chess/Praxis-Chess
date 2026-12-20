@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { GoLink } from './GoLink'
+import { Chevron } from './Chevron'
+import { CopyButton } from './CopyButton'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { SetupCheck, SetupModel, SetupState, SetupStatus } from '../api/types'
 
@@ -72,7 +74,7 @@ export function SetupChecklist({ mode }: { mode: 'attention' | 'inline' }) {
               }}>
         <span aria-hidden="true" style={{ color: mark.color, fontWeight: 700, width: 14, textAlign: 'center' }}>{mark.glyph}</span>
         <span><span style={{ fontWeight: 600, color: 'var(--text)' }}>Setup</span> · {summary}</span>
-        <span aria-hidden="true" style={{ fontSize: '0.7rem' }}>{open ? '▴' : '▾'}</span>
+        <Chevron open={open} />
       </button>
       {open && (
         <div id="setup-details" role="region" aria-label="Setup" style={{ marginTop: 12 }}>
@@ -103,14 +105,14 @@ function ChecklistBody({ s, hideSkipped, readyFolded, modelsFolded }: {
       {ready.length > 0 && (
         <button type="button" data-disclose aria-expanded={showReady} onClick={() => setShowReady(!showReady)}
                 className="link" style={{ marginTop: 10 }}>
-          {showReady ? 'Hide the ready ones' : `${ready.length} ready ▾`}
+          {showReady ? 'Hide the ready ones' : `${ready.length} ready`} <Chevron open={showReady} size={12} />
         </button>
       )}
 
       {s.models.length > 0 && modelsFolded && (
         <button type="button" data-disclose aria-expanded={showModels} onClick={() => setShowModels(!showModels)}
                 className="link" style={{ marginTop: 10, marginLeft: 14 }}>
-          {showModels ? 'Hide models' : `Models (${s.models.length}) ▾`}
+          {showModels ? 'Hide models' : `Models (${s.models.length})`} <Chevron open={showModels} size={12} />
         </button>
       )}
       {s.models.length > 0 && (!modelsFolded || showModels) && (
@@ -141,8 +143,14 @@ function CheckRow({ c }: { c: SetupCheck }) {
         {c.fix && (
           <div style={{ ...muted, marginTop: 2, overflowWrap: 'anywhere' }}>
             {c.key === 'username'
-              ? <Link to="/settings#player">Enter it in Settings →</Link>
-              : <span className="mono" style={{ userSelect: 'all' }}>{c.fix}</span>}
+              ? <GoLink to="/settings#player">Enter it in Settings</GoLink>
+              : (
+                // The command and a way to copy it, side by side (opening a terminal is not something a page can do).
+                <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>
+                  <span className="mono" style={{ userSelect: 'all', minWidth: 0 }}>{c.fix}</span>
+                  <CopyButton text={c.fix} label={`Copy the ${c.label} command`} />
+                </span>
+              )}
           </div>
         )}
       </div>

@@ -65,3 +65,17 @@ test.describe('One date format (N11, N18)', () => {
     await expect(page.getByText(/8\/19\/2026/)).toHaveCount(0)
   })
 })
+
+// A coach game or a Chess960 game is in the library, but not in the figures
+// (GameKind): the row says so, so the counts add up.
+test.describe('Games left out of statistics', () => {
+  test('a row says when its game is not in the statistics, and why', async ({ page, api }) => {
+    api.json('/api/games', [
+      { ...data.games[0], id: 'a1000000-0000-4000-8000-0000000000c1', opening_name: 'Coach game', not_in_stats: 'unrated' },
+      { ...data.games[0], id: 'a1000000-0000-4000-8000-0000000000c2', opening_name: 'Ordinary game', not_in_stats: null },
+    ])
+    await page.goto('/library')
+    await expect(page.getByRole('link', { name: /Coach game/ })).toContainText('unrated, not in statistics')
+    await expect(page.getByRole('link', { name: /Ordinary game/ })).not.toContainText('not in statistics')
+  })
+})

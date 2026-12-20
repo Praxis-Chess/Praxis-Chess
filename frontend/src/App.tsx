@@ -18,6 +18,7 @@ import EvidenceLab from './pages/EvidenceLab'
 import RuleValidation from './pages/RuleValidation'
 import { PraxHost } from './prax/PraxHost'
 import { AmbientBackground } from './background/AmbientBackground'
+import { AreaMarker } from './components/AreaMarker'
 import { Page, type PageWidth } from './components/Page'
 import { RailFixture } from './pages/RailFixture'
 
@@ -79,6 +80,8 @@ export default function App() {
         {/* Mounted once, never unmounted — particle identity survives navigation. */}
         {/* Behind every page; reads Prax's state to set how lively it is. */}
         <AmbientBackground />
+        {/* The current area's hue (calm refresh): where you are, at a glance. */}
+        <AreaMarker />
         <PraxHost />
       </BrowserRouter>
     </QueryClientProvider>

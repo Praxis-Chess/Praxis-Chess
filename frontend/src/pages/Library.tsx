@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { GoLink } from '../components/GoLink'
 import { Tabs, tabId, tabPanelId } from '../components/Tabs'
 import { StaticBoard } from '../components/StaticBoard'
 import { Link } from 'react-router-dom'
@@ -43,6 +44,7 @@ function GameRow({ g }: { g: GameSummary }) {
           </div>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 1 }}>
             {date} · {g.time_class} · {g.player_color}{outOfScope(g) && ' · not analysed'}
+            {g.not_in_stats && ` · ${g.not_in_stats}, not in statistics`}
           </div>
         </div>
         <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -101,13 +103,15 @@ function GamesList() {
         {totalFiltered} game{totalFiltered !== 1 ? 's' : ''}
       </div>
 
+      {/* One glass panel for the list (calm refresh): rows on the field could not be told from it. */}
+      <div className="card no-mark" style={{ padding: '6px 4px' }}>
       {/* Unanalysed games float to the top */}
       {filteredUnanalyzed.length > 0 && (
         <div style={{ marginBottom: 16 }}>
           <div style={{
             fontSize: '0.7rem', fontWeight: 600, textTransform: 'uppercase',
             letterSpacing: '0.06em', color: 'var(--yellow)',
-            padding: '4px 0', marginBottom: 4, borderBottom: '1px solid var(--hairline)',
+            padding: '4px 14px', marginBottom: 4, borderBottom: '1px solid var(--hairline)',
           }}>
             Needs analysis ({filteredUnanalyzed.length})
           </div>
@@ -116,6 +120,7 @@ function GamesList() {
       )}
 
       {filteredAnalyzed.map(g => <GameRow key={g.id} g={g} />)}
+      </div>
     </div>
   )
 }
@@ -136,7 +141,7 @@ function DrillArchive() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 4 }}>
         {drills.length} drill{drills.length !== 1 ? 's' : ''} from your analysed games.{' '}
-        <Link to="/drills">Go to drill mode →</Link>
+        <GoLink to="/drills">Go to drill mode</GoLink>
       </p>
       {/* U4: each drill is its position, so the list is a gallery of boards. */}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12,

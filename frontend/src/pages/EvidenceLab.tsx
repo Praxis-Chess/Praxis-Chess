@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { GoLink } from '../components/GoLink'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -68,7 +69,7 @@ export default function EvidenceLab() {
           {query.isFetching ? 'Analysing…' : 'Run'}
         </button>
         <Link to={`/games/${id}`} className="muted">← back to the game</Link>
-        <Link to="/labels" className="muted">Rule validation →</Link>
+        <GoLink to="/labels" className="muted">Rule validation</GoLink>
       </div>
 
       {query.isFetching && (

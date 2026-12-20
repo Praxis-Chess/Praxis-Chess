@@ -56,7 +56,7 @@ public class InsightsService {
         List<String> analysed = settings.analysisTimeClasses();
         if (analysed.size() == 1) {
             String only = analysed.get(0);
-            boolean present = gameRepository.findByUsernameOrderByPlayedAtDesc(player.username())
+            boolean present = gameRepository.findStatsGames(player.username())
                     .stream().anyMatch(g -> only.equals(g.getTimeClass()));
             if (present) return compute(only);
         }
@@ -71,7 +71,8 @@ public class InsightsService {
      */
     public InsightsDto compute(String timeClass) {
         String username = player.username();
-        List<Game> library = gameRepository.findByUsernameOrderByPlayedAtDesc(username);
+        // Rated standard chess only: a coach game's placeholder 400 is not a rating (GameKind).
+        List<Game> library = gameRepository.findStatsGames(username);
         List<Game> gamesDesc = timeClass == null ? library
                 : library.stream().filter(g -> timeClass.equals(g.getTimeClass())).toList();
         Set<UUID> ids = gamesDesc.stream().map(Game::getId).collect(Collectors.toSet());

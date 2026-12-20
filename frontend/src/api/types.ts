@@ -19,6 +19,8 @@ export interface GameSummary {
   mistake_count: number
   /** Inside the analysis scope (time control, date range). Absent from older servers: treat as true. */
   in_analysis_scope?: boolean
+  /** Why it is left out of statistics ("unrated", "Chess960"); absent or null when it counts. */
+  not_in_stats?: string | null
 }
 
 export type AnalysisState = 'EXPLAINED' | 'SKIPPED' | 'LLM_FAILED'
@@ -518,6 +520,19 @@ export interface Card {
   review_count: number
   lapse_count: number
   game_id: string | null
+  /** The mistake's ply in its game. Absent from older servers. */
+  ply?: number | null
+}
+
+/** An explanation the player marked as wrong (POST/GET /api/disputes). */
+export interface ExplanationDispute {
+  id: string
+  game_id: string
+  ply: number
+  move_played: string | null
+  explanation: string | null
+  note: string | null
+  created_at: string
 }
 
 export interface Session {

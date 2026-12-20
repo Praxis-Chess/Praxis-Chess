@@ -46,6 +46,23 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
     @Query("SELECT g FROM Game g WHERE g.username = :username AND (g.source IS NULL OR g.source = com.praxis.domain.enums.GameSource.CHESS_COM) ORDER BY g.playedAt DESC")
     List<Game> findByUsernameOrderByPlayedAtDesc(@Param("username") String username);
 
+    /**
+     * The games statistics are about: as above, without unrated games (coach
+     * games) and variants (Chess960), newest first. Their rating is not the
+     * player's standard rating; Chess.com puts 400 in coach games. They stay in
+     * the library and are still analysed and drilled. Must match GameKind.countsInStats.
+     */
+    @Query("SELECT g FROM Game g WHERE g.username = :username AND (g.source IS NULL OR g.source = com.praxis.domain.enums.GameSource.CHESS_COM) AND (g.rated IS NULL OR g.rated = true) AND (g.rules IS NULL OR g.rules = 'chess') ORDER BY g.playedAt DESC")
+    List<Game> findStatsGames(@Param("username") String username);
+
+    /** As findStatsGames, analysed only. */
+    @Query("SELECT g FROM Game g WHERE g.username = :username AND g.analysisStatus = :status AND (g.source IS NULL OR g.source = com.praxis.domain.enums.GameSource.CHESS_COM) AND (g.rated IS NULL OR g.rated = true) AND (g.rules IS NULL OR g.rules = 'chess')")
+    List<Game> findStatsGamesByStatus(@Param("username") String username, @Param("status") AnalysisStatus status);
+
+    /** Chess.com games whose kind (rules, rated) has not been judged yet: the backfill's work list. */
+    @Query("SELECT g FROM Game g WHERE g.rules IS NULL AND (g.source IS NULL OR g.source = com.praxis.domain.enums.GameSource.CHESS_COM)")
+    List<Game> findKindUnknown();
+
     @Query("SELECT g FROM Game g WHERE g.username = :username AND g.analysisStatus = :status AND (g.source IS NULL OR g.source = com.praxis.domain.enums.GameSource.CHESS_COM)")
     List<Game> findByUsernameAndAnalysisStatus(@Param("username") String username, @Param("status") AnalysisStatus status);
 
