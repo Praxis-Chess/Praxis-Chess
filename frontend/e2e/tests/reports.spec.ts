@@ -134,7 +134,12 @@ test.describe('Pattern Report', () => {
 
     const where = page.getByRole('region', { name: 'Where they happen' })
     await expect(where).toContainText(/your rate, 13\.6/)
-    await expect(where).toContainText('6.0 · 9 of 149 · few')         // one decimal everywhere; too few marked
+    // One decimal everywhere; too few marked. Each part is a segment of the strip, its figures written on it.
+    const endgame = where.getByRole('listitem').filter({ hasText: 'endgame' })
+    await expect(endgame).toContainText('6.0')
+    await expect(endgame).toContainText('9 of 149')
+    await expect(endgame).toContainText('few')
+    await expect(where).not.toContainText('·')
     // The caveat stays visible: too little clock data to say anything about time trouble.
     await expect(where).toContainText(/time trouble: clock data on 4 of 145, fewer than 10/i)
     await expect(page.getByText(/your average: 4\.7 per game/i)).toBeVisible()
@@ -175,7 +180,7 @@ test.describe('Pattern Report', () => {
     api.json('/api/patterns', reports.pattern)
     await page.goto('/insights/patterns')
 
-    const drill = page.getByRole('listitem', { name: "Ignoring your opponent's threat" }).getByRole('link', { name: 'Drill 5 →' })
+    const drill = page.getByRole('listitem', { name: "Ignoring your opponent's threat" }).getByRole('link', { name: 'Drill 5' })
     const href = await drill.getAttribute('href')
     expect(decodeURIComponent(href!.split('positions=')[1]).split(',')).toHaveLength(5)
   })
@@ -214,6 +219,32 @@ test.describe('Pattern Report', () => {
 })
 
 test.describe('Training Plan', () => {
+  // Calm refresh, step 3: next week behind this one, frosted until this week is done.
+  test("next week waits under frost until this week's sessions are done", async ({ page, api }) => {
+    api.json('/api/training-plan', reports.trainingPlan)
+    await page.goto('/insights/training')
+    const locked = page.getByRole('group', { name: 'Next week, not open yet' })
+    await expect(locked).toContainText('Opens when this week is done.')
+    const bar = locked.getByRole('progressbar', { name: '1 of 2 sessions done' })
+    await expect(bar).toHaveAttribute('aria-valuenow', '1')
+    // Shapes only under the frost: next week's plan does not exist yet.
+    await expect(page.getByRole('button', { name: 'Plan next week' })).toHaveCount(0)
+  })
+
+  test('with this week done, next week opens and plans from the latest games', async ({ page, api }) => {
+    const plan = { ...reports.trainingPlan, progress: {
+      '1': { done_at: '2026-10-17T10:00:00Z', solved: 2, total: 3 },
+      '2': { done_at: '2026-10-18T10:00:00Z', solved: 2, total: 2 },
+    } }
+    api.json('/api/training-plan', plan)
+    let generated = 0
+    api.set('/api/training-plan/generate', () => { generated++; return { status: 200, body: plan } })
+    await page.goto('/insights/training')
+    await expect(page.getByRole('group', { name: 'Next week, not open yet' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Plan next week' }).click()
+    await expect.poll(() => generated).toBe(1)
+  })
+
   test('feedback and state: dates, what is done, and what is next', async ({ page, api }) => {
     api.json('/api/training-plan', reports.trainingPlan)
     await page.goto('/training')
@@ -365,7 +396,7 @@ test.describe('Insights Overview', () => {
     await page.goto('/insights')
     const line = page.getByLabel('Takeaway')
     await expect(line).toHaveText(/Your Elo has fallen from 880 on 5 Jul to 700, and your play with it: accuracy fell from \d+% to 80%\./)
-    await expect(line.getByRole('link', { name: 'What goes wrong →' })).toHaveAttribute('href', '/insights/patterns')
+    await expect(line.getByRole('link', { name: 'What goes wrong' })).toHaveAttribute('href', '/insights/patterns')
   })
 
   test('with too few games for a story, there is no takeaway', async ({ page }) => {
@@ -392,7 +423,7 @@ test.describe('Insights Overview', () => {
     await page.goto('/insights')
     await expect(page.getByText('♟ Drill →')).toHaveCount(0)
     await expect(page.getByText('Win % after a loss')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Drill 1 position →' }))
+    await expect(page.getByRole('link', { name: 'Drill 1 position' }))
       .toHaveAttribute('href', '/drills?positions=a1000000-0000-4000-8000-000000000002%3A47')
   })
 

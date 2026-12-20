@@ -10,6 +10,34 @@ import type { Request } from '@playwright/test'
  */
 
 test.describe('Setup checklist', () => {
+  test('the Setup toggle shows a readable chevron that turns when opened', async ({ page, api }) => {
+    api.json('/api/setup/status', { ...data.setupReady, checks: data.setupReady.checks.map(c =>
+      c.key === 'web' ? { ...c, state: 'WARN', detail: 'SearXNG not reachable', fix: 'docker compose up -d searxng' } : c) })
+    await page.goto('/settings')
+    const toggle = page.getByRole('button', { name: /^… Setup|Setup ·/ }).first()
+    const chevron = toggle.locator('svg.chevron')
+    const box = (await chevron.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(12)
+    const before = await toggle.getAttribute('aria-expanded')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', before === 'true' ? 'false' : 'true')
+    if (before !== 'true') await expect(chevron).toHaveAttribute('data-open', 'true')
+    else await expect(chevron).not.toHaveAttribute('data-open', 'true')
+  })
+
+  test('a fix command has a Copy button that copies it exactly', async ({ page, api, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    api.json('/api/setup/status', { ...data.setupReady, ready: true, checks: data.setupReady.checks.map(c =>
+      c.key === 'web' ? { ...c, state: 'WARN', detail: 'SearXNG not reachable at http://localhost:8888', fix: 'docker compose up -d searxng' } : c) })
+    await page.goto('/settings')
+    const toggle = page.getByRole('button', { name: /Setup ·/ }).first()
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    const copy = page.getByRole('button', { name: 'Copy the Web research command' })
+    await copy.click()
+    await expect(copy).toHaveText('Copied')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('docker compose up -d searxng')
+  })
+
   test('a working install shows no checklist on Today', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()

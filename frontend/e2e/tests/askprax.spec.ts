@@ -75,8 +75,8 @@ test.describe('Ask Prax workspace', () => {
 
     const knows = page.getByRole('region', { name: 'What Prax knows' })
     await expect(knows).toContainText('Analysed games')
-    await expect(knows.getByRole('link', { name: 'Read it →' })).toHaveAttribute('href', '/insights/patterns')
-    await expect(knows.getByRole('link', { name: 'Make one →' })).toHaveAttribute('href', '/insights/training')
+    await expect(knows.getByRole('link', { name: 'Read it' })).toHaveAttribute('href', '/insights/patterns')
+    await expect(knows.getByRole('link', { name: 'Make one' })).toHaveAttribute('href', '/insights/training')
 
     const fromReport = page.getByRole('region', { name: 'From your report' })
     const first = reports.pattern.facts!.top_tactics[0].title.toLowerCase()
@@ -176,6 +176,33 @@ test.describe('Ask Prax workspace', () => {
    * full-width workspace reads as broken. The board must be on screen while the
    * run is still going — the most useful part of the answer arriving first.
    */
+  test('the chat box breathes while Prax is thinking, and settles when the answer lands',
+    async ({ page, api }) => {
+      let done = false
+      api.set('/api/prax/ask/stream', { status: 202, body: { run_id: RUN } })
+      api.set(`/api/prax/run/${RUN}`, () => ({
+        status: 200,
+        body: done
+          ? { run_id: RUN, status: 'DONE', steps: [], artifacts: [], answer: answer('All done.'), error: null, elapsed_ms: 3000 }
+          : { run_id: RUN, status: 'RUNNING', steps: [], artifacts: [], answer: null, error: null, elapsed_ms: 500 },
+      }))
+
+      await page.goto('/ask')
+      await ask(page, "What's my weakness?")
+
+      const box = page.getByLabel('Ask Prax a question')
+      await expect(box).toHaveAttribute('data-thinking', 'true')
+      await expect(box).toHaveAttribute('placeholder', 'Prax is thinking…')
+      // The border is animated, not just recoloured once.
+      expect(await box.evaluate(el => getComputedStyle(el).animationName)).toBe('prax-breathe')
+      await expect(page.getByRole('status').filter({ hasText: 'Prax is thinking' })).toBeAttached()
+
+      done = true
+      await expect(page.getByText('All done.')).toBeVisible()
+      await expect(box).not.toHaveAttribute('data-thinking')
+      expect(await box.evaluate(el => getComputedStyle(el).animationName)).toBe('none')
+    })
+
   test('shows a board and a working word while the answer is still being written',
     async ({ page, api }) => {
       let polls = 0

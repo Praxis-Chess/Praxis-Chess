@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
+import { Chevron } from '../components/Chevron'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type {
@@ -169,9 +170,9 @@ function CoverageCard({ coverage, onReanalyseOutdated, reanalysing, reanalyseErr
                         aria-expanded={!!open[m.month]}
                         aria-label={`${m.month}: show days`}
                         onClick={() => setOpen(o => ({ ...o, [m.month]: !o[m.month] }))}
-                        style={{ padding: '1px 6px', fontSize: '0.74rem', fontFamily: 'var(--font-mono)' }}
+                        style={{ padding: '1px 6px', fontSize: '0.74rem', fontFamily: 'var(--font-mono)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       >
-                        {open[m.month] ? '▾' : '▸'} {m.month}
+                        <Chevron open={!!open[m.month]} size={12} /> {m.month}
                       </button>
                     </th>
                     <td className="mono" style={{ padding: '6px 8px', textAlign: 'right' }}>{m.synced}</td>

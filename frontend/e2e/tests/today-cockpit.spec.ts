@@ -32,7 +32,12 @@ test.describe('Today', () => {
   test('with no report or plan yet, the rail points to making one and draws no empty frames', async ({ page }) => {
     await new AppPage(page).goto('/')
     const rail = page.getByRole('complementary', { name: 'Context' })
-    await expect(rail.getByRole('link', { name: 'Make a plan →' })).toHaveAttribute('href', '/insights/patterns')
+    await expect(rail.getByRole('link', { name: 'Make a plan' })).toHaveAttribute('href', '/insights/patterns')
+    // A link to another page ends in the arrow tip, not a "→" or an underline.
+    const go = rail.getByRole('link', { name: 'Make a plan' })
+    await expect(go.locator('.go-tip')).toHaveCount(1)
+    await expect(go).not.toContainText('→')
+    expect(await go.evaluate(el => getComputedStyle(el).textDecorationLine)).toBe('none')
     await expect(rail.getByRole('region', { name: 'Top habit' })).toHaveCount(0)
   })
 

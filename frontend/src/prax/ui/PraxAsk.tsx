@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore, useRef, useEffect, useLayoutEffect } from 'react'
+import { GoTip } from '../../components/GoLink'
 import { useLocation } from 'react-router-dom'
 import { praxInteract } from '../interaction/interactions'
 import { praxRuntime } from '../state/runtime'
@@ -444,12 +445,10 @@ export function PraxAsk() {
             <a
               href="/ask"
               onClick={praxAsk.close}
-              style={{
-                display: 'inline-block', marginTop: 10, fontSize: '0.7rem',
-                color: 'var(--orchid, #E7A6D6)', textDecoration: 'none',
-              }}
+              className="go-link"
+              style={{ marginTop: 10, fontSize: '0.7rem', color: 'var(--orchid, #E7A6D6)' }}
             >
-              Open in workspace →
+              Open in workspace<GoTip />
             </a>
           )}
 

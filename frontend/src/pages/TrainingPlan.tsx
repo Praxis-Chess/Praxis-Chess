@@ -1,4 +1,7 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { GoLink } from '../components/GoLink'
+import { Frosted } from '../components/Frosted'
+import { Chevron } from '../components/Chevron'
 import { TeachingEmpty } from '../components/TeachingEmpty'
 import { StaticBoard } from '../components/StaticBoard'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -133,6 +136,23 @@ export function TrainingPlan() {
             )
           })}
         </ol>
+        {p.sessions.length > 0 && (
+          // Calm refresh: next week behind this one. Its plan does not exist yet (it is
+          // made from the games after this one), so the frost holds shapes, not titles.
+          <section aria-label="Next week" className="card plain" style={{ padding: 0, overflow: 'hidden' }}>
+            <Frosted locked={done < p.sessions.length} shape="tiles" label="Next week, not open yet"
+                     title="Next week"
+                     detail="Opens when this week is done."
+                     progress={{ done, of: p.sessions.length, unit: 'sessions done', quiet: true }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: 16 }}>
+                <span style={{ fontSize: '0.9rem' }}>This week is done.</span>
+                <button className="solid" onClick={() => generate.mutate()} disabled={generate.isPending}>
+                  {generate.isPending ? 'Planning…' : 'Plan next week'}
+                </button>
+              </div>
+            </Frosted>
+          </section>
+        )}
       </section>
 
       {p.openings_to_review.length > 0 && (
@@ -173,15 +193,15 @@ function FocusChip({ x, of, short, since }: { x: PlanPriority; of: number; short
   return (
     <span data-scope={x.focus} style={{ display: 'inline-flex' }}>
       <PopoverButton title={x.focus} ariaLabel={`${x.focus}: why this session trains it`}
-                     style={{ ...chipStyle, color: 'var(--text-primary)', fontWeight: 500, display: 'inline-flex', gap: 4 }}
-                     label={<>{x.focus}<span aria-hidden="true" style={{ color: 'var(--text-tertiary)' }}>▾</span></>}>
+                     style={{ ...chipStyle, color: 'var(--text-primary)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                     label={<>{x.focus}<span style={{ color: 'var(--text-tertiary)', display: 'inline-flex' }}><Chevron size={12} /></span></>}>
         <span className="micro-label">{of > 0 ? `Priority ${x.rank} of ${of}` : 'Tactic your opponent got'}</span>
         <strong style={{ fontSize: '0.85rem' }}>{x.focus}</strong>
         <span style={{ ...muted, fontSize: '0.78rem' }}>{statLine(x)}</span>
         {short && <span style={{ fontSize: '0.8rem' }}>{short}</span>}
         <span style={{ ...muted, fontSize: '0.78rem' }}>{x.drill}</span>
         {since && <SinceLine since={since} focusKey={x.key} />}
-        <Link to="/insights/patterns" style={{ ...linkStyle, fontSize: '0.78rem' }}>See in Pattern Report →</Link>
+        <GoLink to="/insights/patterns" style={{ ...linkStyle, fontSize: '0.78rem' }}>See in Pattern Report</GoLink>
       </PopoverButton>
     </span>
   )

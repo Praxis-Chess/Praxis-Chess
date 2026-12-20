@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { GoLink } from '../components/GoLink'
 import { TeachingEmpty } from '../components/TeachingEmpty'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
@@ -218,7 +219,7 @@ function ThisGame({ profile }: { profile: OpponentProfile }) {
     return (
       // U7: a new player's opponent says what it will become, and from what.
       <TeachingEmpty compact title="Shaped by your analysed games" label="Opponent"
-                     note="No analysed games yet" link={{ to: '/library', text: 'Your games →' }} />
+                     note="No analysed games yet" link={{ to: '/library', text: 'Your games' }} />
     )
   }
   return (
@@ -260,7 +261,7 @@ function WatchForPanel({ profile }: { profile: OpponentProfile }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 8 }}>
       <p style={sectionLabel}>
         From your Pattern Report; the opponent doesn't aim at these.{' '}
-        <Link to="/insights/patterns" style={{ ...linkStyle, fontSize: '0.78rem' }}>Pattern Report →</Link>
+        <GoLink to="/insights/patterns" style={{ ...linkStyle, fontSize: '0.78rem' }}>Pattern Report</GoLink>
       </p>
       <dl style={rows} className="stack-on-phone">
         {w.phase && <>

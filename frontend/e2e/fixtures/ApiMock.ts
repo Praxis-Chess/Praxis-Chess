@@ -142,6 +142,7 @@ export class ApiMock {
     this.json(/^\/api\/drills/, [])
     // Phase 9's whole-library diagnosis: nothing left to do, nothing running.
     this.json('/api/diagnosis/library', data.libraryIdle)
+    this.json('/api/disputes', [])
 
     // Play & Improve
     this.json('/api/play/status', { available: true })

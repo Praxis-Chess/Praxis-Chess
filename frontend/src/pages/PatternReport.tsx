@@ -1,14 +1,15 @@
 import { useId, useState } from 'react'
+import { GoLink } from '../components/GoLink'
 import { TeachingEmpty } from '../components/TeachingEmpty'
 import { StaticBoard } from '../components/StaticBoard'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { ReportCount, ReportFacts, ReportOpening, ReportRate, ReportWeakness } from '../api/types'
 import { usePatternReport } from '../hooks/usePatternReport'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import {
-  Bars, Disclose, Positions, dayMonth, drillLink, itemTitle, linkStyle, marker, muted, rate1,
+  Disclose, Positions, dayMonth, drillLink, itemTitle, linkStyle, marker, muted, rate1,
   sectionLabel, sectionTitle, statLine,
 } from '../components/report/ReportParts'
 
@@ -94,18 +95,21 @@ export function PatternReport() {
           <h3 id="where-title" style={sectionTitle}>Where they happen</h3>
           <WhereLead f={f} />
           <p data-reading="intro" style={sectionLabel}>
-            Per 100 of your moves · line = your rate, <span className="mono">{rate1(overall)}</span>
+            Width is your moves; shade is mistakes per 100 against your rate, <span className="mono">{rate1(overall)}</span>
           </p>
+          <div style={{ ...sectionLabel, display: 'flex', gap: 16 }}>
+            <span style={legendItem}><span aria-hidden="true" style={{ ...swatch, background: shade(1) }} />more than you</span>
+            <span style={legendItem}><span aria-hidden="true" style={{ ...swatch, background: shade(-1) }} />fewer</span>
+          </div>
           <Disclose>
-            Serious mistakes for every 100 moves you played in that part of the game. The bright bar is the one named
-            above; the line is your overall rate. A figure with fewer than {f.min_sample} mistakes behind it is faded,
-            marked few, and never called the worst.
+            Serious mistakes for every 100 moves you played in that part of the game. Each segment is as wide as the
+            moves you played there, and shaded by how far its rate is from your overall rate: warm for more mistakes,
+            grey for fewer. A figure with fewer than {f.min_sample} mistakes behind it is faded, marked few, and never
+            called the worst.
           </Disclose>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 56, rowGap: 22 }}>
-          <RateBars title="By phase" rows={f.by_phase} baseline={overall} highlight={f.worst_phase} />
-          <RateBars title="By move number" rows={f.by_move_range} baseline={overall} highlight={f.worst_range} />
-        </div>
+        <RateStrip title="By phase" rows={f.by_phase} baseline={overall} highlight={f.worst_phase} />
+        <RateStrip title="By move number" rows={f.by_move_range} baseline={overall} highlight={f.worst_range} />
         {!f.time_pressure.enough && (
           <p style={sectionLabel}>
             Time trouble: clock data on <span className="mono">{f.time_pressure.with_clock}</span> of{' '}
@@ -252,9 +256,9 @@ function WeaknessItem({ w, rank, note, short }: {
       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
         <Positions positions={w.positions.slice(0, 3)} />
         {n > 0 && (
-          <Link to={drillLink(w.positions)} style={{ ...linkStyle, fontSize: '0.8rem' }}>
-            Drill {n === 1 ? 'this position' : n} →
-          </Link>
+          <GoLink to={drillLink(w.positions)} style={{ ...linkStyle, fontSize: '0.8rem' }}>
+            Drill {n === 1 ? 'this position' : n}
+          </GoLink>
         )}
         <button type="button" data-disclose aria-expanded={open} onClick={() => setOpen(!open)} className="link"
                 style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
@@ -314,16 +318,72 @@ function WhereLead({ f }: { f: ReportFacts }) {
   return <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-primary)' }}>Most in {where}</p>
 }
 
-function RateBars({ title, rows, baseline, highlight }: {
+/**
+ * The shade of a segment: warm where the rate is above yours, grey below, and
+ * stronger the further it is. Capped so the figures on it stay readable; the
+ * figure is always written on the segment, so the shade is never the only cue.
+ */
+function shade(diff: number) {
+  const a = Math.min(0.6, 0.22 + (Math.abs(diff) / 4) * 0.38)
+  return diff > 0 ? `rgba(217, 149, 127, ${a})` : `rgba(138, 132, 126, ${a})`
+}
+
+const legendItem: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6 }
+const swatch: React.CSSProperties = { width: 18, height: 10, borderRadius: 2, display: 'inline-block' }
+
+/**
+ * One strip across your games: each part as wide as the moves you played in
+ * it, shaded by its mistake rate against yours. Where the moves are and where
+ * they go wrong, in one picture: the middlegame is most of your moves and the
+ * worst part of them.
+ */
+function RateStrip({ title, rows, baseline, highlight }: {
   title: string; rows: ReportRate[]; baseline: number; highlight: string | null
 }) {
+  const [hover, setHover] = useState<string | null>(null)
+  const shown = rows.filter(r => r.moves > 0)
+  const total = shown.reduce((s, r) => s + r.moves, 0)
+  const hovered = shown.find(r => r.key === hover)
+  const words = (r: ReportRate) =>
+    `${r.label}: ${rate1(r.per_hundred)} mistakes per 100 moves, ${r.count} in ${r.moves} moves`
+    + (r.enough ? '' : ', few')
   return (
-    <div style={{ minWidth: 0 }}>
-      <div className="micro-label" style={{ marginBottom: 8 }}>{title}</div>
-      <Bars baseline={baseline} highlight={highlight} rows={rows.filter(r => r.moves > 0).map(r => ({
-        key: r.key, label: r.label, value: r.per_hundred, enough: r.enough,
-        text: `${rate1(r.per_hundred)} · ${r.count} of ${r.moves}`,
-      }))} />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+      <div className="micro-label">{title}</div>
+      {/* A list, one part per item: each is read as its own entry, figures and all. */}
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', gap: 2, height: 62 }}>
+        {shown.map((r, i) => {
+          const top = r.key === highlight
+          return (
+            <li key={r.key} title={words(r)} data-scope={r.label} data-highlight={top || undefined}
+                 onMouseEnter={() => setHover(r.key)} onMouseLeave={() => setHover(null)}
+                 style={{
+                   flex: `${r.moves} 1 0`, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap',
+                   display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 3, padding: '0 12px',
+                   background: shade(r.enough ? r.per_hundred - baseline : 0) ,
+                   opacity: r.enough ? 1 : 0.55,
+                   color: r.enough ? 'var(--text-primary)' : 'var(--text-secondary)',
+                   borderRadius: i === 0 ? '6px 0 0 6px' : i === shown.length - 1 ? '0 6px 6px 0' : 0,
+                   boxShadow: hover === r.key ? 'inset 0 0 0 1px rgba(242, 237, 234, 0.7)' : undefined,
+                 }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: top ? 700 : 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {r.label}{!r.enough && <span style={{ fontWeight: 400 }}>, few</span>}
+              </span>
+              <span className="mono" style={{ fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {rate1(r.per_hundred)}{' '}<span style={{ color: 'var(--text-secondary)', marginLeft: 6 }}>{r.count} of {r.moves}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {/* The figures of the hovered part, in words; empty until one is. */}
+      <div className="mono" aria-hidden="true" style={{ minHeight: 16, fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+        {hovered && <>
+          {hovered.label}: {hovered.moves} of your {total} moves ({Math.round(hovered.moves / total * 100)}%),{' '}
+          {rate1(hovered.per_hundred)} per 100, {rate1(Math.abs(hovered.per_hundred - baseline))}{' '}
+          {hovered.per_hundred >= baseline ? 'more' : 'fewer'} than your {rate1(baseline)}
+        </>}
+      </div>
     </div>
   )
 }

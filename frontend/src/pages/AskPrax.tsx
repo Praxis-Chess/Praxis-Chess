@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { GoLink } from '../components/GoLink'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { ReportFacts } from '../api/types'
@@ -130,6 +131,18 @@ export function AskPrax() {
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
+  // A question handed over from another page ("Ask Prax about this position"
+  // on a drill card) is asked once on arrival, then cleared from the history
+  // entry so a reload or Back does not ask it again.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const handedOver = useRef(false)
+  const handoff = (location.state as { question?: string } | null)?.question
+  // Where the question came from, kept after the history entry is cleared, so
+  // the player can go straight back to the drill instead of using the browser.
+  const [returnTo] = useState<string | null>(
+    () => (location.state as { returnTo?: string } | null)?.returnTo ?? null)
+
   // Follow the conversation as it grows. A transcript that does not scroll
   // itself makes every answer look like it never arrived.
   useEffect(() => {
@@ -187,6 +200,21 @@ export function AskPrax() {
       inputRef.current?.focus()
     }
   }, [busy, conversationId])
+
+  // Started on the next tick, not in the effect itself: React's StrictMode
+  // mounts, unmounts and mounts again in development, and the unmount aborts
+  // any question in flight, so a question asked straight away was cancelled
+  // and dropped. A timer the cleanup cancels runs only for the mount that stays.
+  useEffect(() => {
+    if (!handoff || handedOver.current) return
+    const timer = window.setTimeout(() => {
+      handedOver.current = true
+      // The question goes; the way back stays, so a reload keeps the link.
+      navigate(location.pathname, { replace: true, state: returnTo ? { returnTo } : null })
+      ask(handoff)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [handoff, ask, navigate, location.pathname, returnTo])
 
   /**
    * A new chat is simply forgetting the thread id.
@@ -256,7 +284,10 @@ export function AskPrax() {
             Everything here is measured from your games, or cited to a source.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {returnTo && (
+            <Link to={returnTo} style={{ fontSize: '0.78rem', marginRight: 6 }}>← Back to the drill</Link>
+          )}
           <button
             onClick={() => { setShowThreads(v => !v); if (!showThreads) loadThreads() }}
             style={ghostBtn}
@@ -336,23 +367,25 @@ export function AskPrax() {
             // Enter asks, Shift+Enter adds a line — the same contract as the card.
             if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(q) }
           }}
-          placeholder="Ask about your games…"
+          placeholder={busy ? 'Prax is thinking…' : 'Ask about your games…'}
           aria-label="Ask Prax a question"
+          aria-busy={busy}
+          className="prax-input"
+          data-thinking={busy || undefined}
           style={{
             flex: 1, minWidth: 0, resize: 'none',
-            background: 'var(--surface-2, #1B1920)',
-            border: '1px solid var(--hairline)', borderRadius: 4,
             color: 'var(--text)', padding: '9px 11px', fontSize: '0.85rem',
-            fontFamily: 'inherit', lineHeight: 1.45, maxHeight: 120,
+            fontFamily: 'inherit', lineHeight: 1.45, minHeight: INPUT_H, maxHeight: 120,
+            boxSizing: 'border-box',
           }}
         />
         {busy ? (
-          <button type="button" onClick={() => abortRef.current?.abort()} style={ghostBtn}>
+          <button type="button" onClick={() => abortRef.current?.abort()}
+                  style={{ ...ghostBtn, ...formBtn }}>
             Stop
           </button>
         ) : (
-          <button type="submit" className="btn-primary" disabled={!q.trim()}
-                  style={{ padding: '9px 18px', fontSize: '0.82rem' }}>
+          <button type="submit" className="btn-primary" disabled={!q.trim()} style={formBtn}>
             Ask
           </button>
         )}
@@ -447,6 +480,17 @@ function TurnView({ turn }: { turn: Turn }) {
   )
 }
 
+/** Whole seconds since the component mounted, ticking once a second. */
+function useElapsedSeconds(): number {
+  const [started] = useState(() => Date.now())
+  const [now, setNow] = useState(started)
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+  return Math.floor((now - started) / 1000)
+}
+
 /**
  * The wait, made legible.
  *
@@ -460,15 +504,27 @@ function TurnView({ turn }: { turn: Turn }) {
  */
 function Working({ artifacts }: { artifacts?: PraxArtifact[] }) {
   const word = useWorkingWord(true)
+  const seconds = useElapsedSeconds()
 
   return (
     <div style={{ marginTop: 10 }}>
-      <p style={{
+      <p role="status" style={{
         margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)',
-        fontStyle: 'italic',
+        fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 8,
       }}>
-        {word}
-        <span aria-hidden="true" style={{ opacity: 0.55 }}>…</span>
+        <span aria-hidden="true" className="prax-breath-dot" />
+        <span className="sr-only">Prax is thinking</span>
+        <span aria-hidden="true">
+          {word}
+          <span aria-hidden="true" style={{ opacity: 0.55 }}>…</span>
+        </span>
+        {/* The time, once it is long enough to wonder about: a count that moves
+            says the run is alive, where a word alone can look stuck. */}
+        {seconds >= 5 && (
+          <span aria-hidden="true" className="mono" style={{ fontStyle: 'normal', fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+            {seconds}s
+          </span>
+        )}
       </p>
       <ArtifactList artifacts={artifacts} />
     </div>
@@ -675,9 +731,17 @@ function Known({ label, value, link }: { label: string; value: string; link: { t
     <div className="card no-mark" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="micro-label">{label}</span>
       <span className="mono" style={{ fontSize: '1rem', fontWeight: 600 }}>{value}</span>
-      <Link to={link.to} style={{ fontSize: '0.75rem' }}>{link.text} →</Link>
+      <GoLink to={link.to} style={{ fontSize: '0.75rem' }}>{link.text}</GoLink>
     </div>
   )
+}
+
+/** One line of the question box; Ask and Stop match it, so neither sits low beside it. */
+const INPUT_H = 40
+
+/** Ask and Stop: the same size, so swapping one for the other does not shift the row. */
+const formBtn: React.CSSProperties = {
+  height: INPUT_H, boxSizing: 'border-box', padding: '0 18px', fontSize: '0.82rem',
 }
 
 const ghostBtn: React.CSSProperties = {

@@ -1,4 +1,5 @@
 import type { AiStatus,
+  ExplanationDispute,
   PlanAnswer,
   PlanRecall,
   SincePlan,
@@ -277,6 +278,13 @@ export const api = {
   setup: {
     /** What this install needs and what is missing; polled while models download. */
     status: () => request<SetupStatus>('/setup/status'),
+  },
+
+  /** Explanations the player marks as wrong: a list to review against the rules. */
+  disputes: {
+    create: (body: { game_id: string; ply: number; move_played: string | null; explanation: string | null; note: string | null }) =>
+      request<ExplanationDispute>('/disputes', { method: 'POST', body: JSON.stringify(body) }),
+    list: () => request<ExplanationDispute[]>('/disputes'),
   },
 
   diagnosis: {

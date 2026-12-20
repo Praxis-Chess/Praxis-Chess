@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { GoLink } from '../components/GoLink'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ThemedBoard } from '../components/ThemedBoard'
@@ -185,7 +186,7 @@ export function Drills() {
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
           No drills yet: each analysed blunder becomes one.
         </p>
-        <Link to="/library" style={{ fontSize: '0.85rem' }}>Your games →</Link>
+        <GoLink to="/library" style={{ fontSize: '0.85rem' }}>Your games</GoLink>
 
         {/* The empty state needs the anchor as much as the loaded one —
             Prax is on the page either way, and a branch without it falls

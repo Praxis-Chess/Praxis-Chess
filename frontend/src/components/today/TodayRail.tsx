@@ -1,3 +1,5 @@
+import type { Area } from '../AreaMarker'
+import { GoLink } from '../GoLink'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Line, LineChart, ResponsiveContainer, YAxis } from 'recharts'
@@ -24,9 +26,10 @@ export function TodayRail() {
   )
 }
 
-function Panel({ label, children }: { label: string; children: React.ReactNode }) {
+/** @param area the part of the app the panel is about, for its hue (AreaMarker); the page's when absent */
+function Panel({ label, area, children }: { label: string; area?: Area; children: React.ReactNode }) {
   return (
-    <section aria-label={label} className="card no-mark" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <section aria-label={label} data-area={area} className="card no-mark" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span className="micro-label">{label}</span>
       {children}
     </section>
@@ -39,12 +42,12 @@ function RatingTrend() {
   const { data } = useQuery({ queryKey: ['dashboard-stats'], queryFn: api.dashboard.stats, staleTime: 5 * 60_000 })
   const points = (data?.rating_history ?? []).filter(p => p.rating > 0)
   if (points.length < 2) {
-    return <Panel label="Rating"><span style={muted}>Not enough rated games yet</span></Panel>
+    return <Panel label="Rating" area="insight"><span style={muted}>Not enough rated games yet</span></Panel>
   }
   const first = points[0], last = points[points.length - 1]
   const change = last.rating - first.rating
   return (
-    <Panel label="Rating">
+    <Panel label="Rating" area="insight">
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
         <span className="mono" style={{ fontSize: 'var(--fs-display)', fontWeight: 700 }}>{last.rating}</span>
         <span className="mono" style={{ ...muted, color: 'var(--text-secondary)' }}>
@@ -68,10 +71,10 @@ function RatingTrend() {
 function LastGame() {
   const { data } = useQuery({ queryKey: ['games'], queryFn: api.games.list, staleTime: 60_000 })
   const g: GameSummary | undefined = [...(data ?? [])].sort((a, b) => b.played_at.localeCompare(a.played_at))[0]
-  if (!g) return <Panel label="Last game"><span style={muted}>No games synced yet</span></Panel>
+  if (!g) return <Panel label="Last game" area="library"><span style={muted}>No games synced yet</span></Panel>
   const colour = g.result === 'win' ? 'var(--gain)' : g.result === 'loss' ? 'var(--loss)' : 'var(--text-secondary)'
   return (
-    <Panel label="Last game">
+    <Panel label="Last game" area="library">
       {/* The name is the way into the review, once the game is analysed. */}
       {g.analysis_status === 'ANALYZED'
         ? <Link to={`/games/${g.id}`} style={{ fontSize: '0.88rem', fontWeight: 600 }}>{g.opening_name ?? g.opening_eco ?? 'Unknown opening'}</Link>
@@ -91,7 +94,7 @@ function NextSession({ plan }: { plan: TrainingPlan | null }) {
   if (sessions.length === 0) {
     return (
       <Panel label="Plan">
-        <Link to="/insights/patterns" style={{ fontSize: '0.8rem', fontWeight: 500 }}>Make a plan →</Link>
+        <GoLink to="/insights/patterns" style={{ fontSize: '0.8rem' }}>Make a plan</GoLink>
       </Panel>
     )
   }
@@ -101,7 +104,7 @@ function NextSession({ plan }: { plan: TrainingPlan | null }) {
     return (
       <Panel label="Training plan">
         <span style={{ fontSize: '0.88rem' }}>This week's {sessions.length} sessions are done</span>
-        <Link to="/insights/training" style={{ fontSize: '0.8rem', fontWeight: 500 }}>See the plan →</Link>
+        <GoLink to="/insights/training" style={{ fontSize: '0.8rem' }}>See the plan</GoLink>
       </Panel>
     )
   }
@@ -109,7 +112,7 @@ function NextSession({ plan }: { plan: TrainingPlan | null }) {
     <Panel label={`Next · session ${next.number} of ${sessions.length}`}>
       <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>{next.goal}</span>
       <span style={{ ...muted, fontSize: '0.78rem' }}><span className="mono">{next.positions.length}</span> positions · {next.focus.join(', ')}</span>
-      <Link to="/insights/training" style={{ fontSize: '0.8rem', fontWeight: 500 }}>Open the plan →</Link>
+      <GoLink to="/insights/training" style={{ fontSize: '0.8rem' }}>Open the plan</GoLink>
     </Panel>
   )
 }
@@ -127,7 +130,7 @@ function TopHabit({ pattern, plan }: { pattern: Pattern | null; plan: TrainingPl
   if (!top) return null
   const f = since?.foci.find(x => x.key === top.key)
   return (
-    <Panel label="Top habit">
+    <Panel label="Top habit" area="insight">
       <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>{top.title}</span>
       <span style={{ ...muted, fontSize: '0.78rem' }}>
         {!since || !f
@@ -139,7 +142,7 @@ function TopHabit({ pattern, plan }: { pattern: Pattern | null; plan: TrainingPl
                 <span className="mono">{rate1(f.before.per_hundred)}</span></>
             : <>Too little play since the plan to compare: <span className="mono">{since.serious_after}</span> of {since.min_sample}</>}
       </span>
-      <Link to="/insights/patterns" style={{ fontSize: '0.8rem', fontWeight: 500 }}>See the Pattern Report →</Link>
+      <GoLink to="/insights/patterns" style={{ fontSize: '0.8rem' }}>See the Pattern Report</GoLink>
     </Panel>
   )
 }
