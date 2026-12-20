@@ -188,6 +188,46 @@ public final class TestGraphs {
                 g.bestEffects(), g.movedEffects(), g.d1(), false);
     }
 
+    /**
+     * The real graph of a disputed drill card, 21...Nh5?? (version 2). The knight
+     * on f6 was blocking White's queen on g5 from Black's queen on e7: Nh5 opens
+     * the diagonal and Qxe7 takes the queen. From e7 the queen also forks d6, a7
+     * and f7, so the rules had called it a fork.
+     */
+    public static EvidenceGraph openedLineToTheQueen() {
+        return new EvidenceGraph(2,
+                new Header("5rk1/p3qp1p/2pp1np1/1p2P1Q1/4P3/P2P3P/BP4PK/2n2R2 b - - 0 21",
+                        "BLACK", 42, "MIDDLEGAME", "BLUNDER", 14, "test"),
+                new PositionNode(-4.0, 81.35, 24, 27, "BLACK"),
+                new MoveNode("f6g4", "Ng4+", "f6", "g4", "knight", -4.0, 81.35, null, null, -3, true),
+                new MoveNode("f6h5", "Nh5", "f6", "h5", "knight", 6.66, 7.93, null, null, 0, false),
+                new Reply("g5e7", "Qxe7", "g5", "e7", false,
+                        List.of("Qxe7", "Nxa2", "exd6", "Ng7", "d7", "Ne6", "Rxf7", "Rxf7", "Qxe6", "Kg7"),
+                        List.of(new Taken("queen", "e7", "Qxe7", 1, 9), new Taken("knight", "e6", "Qxe6", 9, 3),
+                                new Taken("pawn", "d6", "exd6", 3, 1), new Taken("pawn", "f7", "Rxf7", 7, 1)),
+                        List.of(new Taken("rook", "f7", "Rxf7", 8, 5), new Taken("bishop", "a2", "Nxa2", 2, 3)),
+                        6, false, null, 1),
+                new LineOutcome(List.of("Nh5", "Qxe7", "Nxa2", "exd6", "Ng7", "d7", "Ne6", "Rxf7", "Rxf7", "Qxe6", "Kg7"),
+                        6, false, false, null),
+                new LineOutcome(List.of("Ng4+", "Qxg4", "Qxe5+", "Kg1", "Nxa2", "Rf2", "Kg7", "Qd7", "b4"),
+                        -1, false, false, null),
+                new Counterfactual("g5e7", "Qxe7", false, false, null, true),
+                new ThreatNode(true, null, "e5f6", "exf6", 9.45, null, true, false),
+                List.of(new DeltaItem("NOW_LOOSE", "e7", "queen", "BLACK", 0, -9, List.of(), List.of(), null, null),
+                        new DeltaItem("DEFENDER_REMOVED", "h7", "pawn", "BLACK", 0, 0,
+                                List.of("f6", "g8"), List.of("g8"), null, null),
+                        new DeltaItem("LINE_OPENED", null, "rook", "WHITE", null, null, null, null, "f1", "f7"),
+                        new DeltaItem("LINE_OPENED", null, "queen", "WHITE", null, null, null, null, "g5", "e7"),
+                        new DeltaItem("LINE_OPENED", null, "queen", "BLACK", null, null, null, null, "e7", "g5")),
+                List.of(new GeometryItem("FORK", "e7", "queen", List.of("d6", "a7", "f7"))),
+                List.of(new EffectItem("LANDS", List.of("g4"), "Ng4+ lands on g4 · SEE there -3 (can be won)"),
+                        new EffectItem("CHECK", List.of("g4"), "Ng4+ gives check"),
+                        new EffectItem("ATTACKS", List.of("g4", "e5"), "Ng4+ attacks the pawn on e5"),
+                        new EffectItem("BLOCKS_LINE", List.of("g5", "g2"), "Ng4+ blocks the queen on g5 from g2")),
+                List.of(new EffectItem("LANDS", List.of("h5"), "Nh5 lands on h5 · SEE there 0")),
+                new VisibilityNode(1, "SHALLOW", 10.66, 5.33), false);
+    }
+
     /** As {@link #twoCauses()}, but the player was in check, so no probe ran. */
     public static EvidenceGraph inCheck() {
         var g = twoCauses();

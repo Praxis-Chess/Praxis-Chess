@@ -162,6 +162,20 @@ public class MistakeEvidence {
     @Column(name = "commentary_at")
     private OffsetDateTime commentaryAt;
 
+    /**
+     * Whether the commentary names the queen or rook the critical reply takes at
+     * once (CommentaryCoverage). A verified commentary that leaves it out is not
+     * shown: every claim in it can be true and still miss the point. Null until
+     * checked.
+     */
+    @Column(name = "commentary_covers")
+    private Boolean commentaryCovers;
+
+    /** The commentary is shown: every claim passed the verifier, and it names what was lost. */
+    public boolean commentaryShown() {
+        return Boolean.TRUE.equals(commentaryVerified) && !Boolean.FALSE.equals(commentaryCovers);
+    }
+
     // ── human label ──────────────────────────────────────────────────────────
 
     @Column(name = "human_consequence", length = 24)
