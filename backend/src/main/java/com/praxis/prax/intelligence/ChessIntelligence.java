@@ -78,8 +78,9 @@ public class ChessIntelligence {
 
     // ── base fetch ───────────────────────────────────────────────────────────
 
+    /** Analysed rated standard games: what Prax's figures are about (GameKind). */
     private List<Game> analyzed(String username) {
-        return gameRepository.findByUsernameOrderByPlayedAtDesc(username).stream()
+        return gameRepository.findStatsGames(username).stream()
                 .filter(g -> g.getAnalysisStatus() == AnalysisStatus.ANALYZED)
                 .toList();
     }
@@ -131,7 +132,7 @@ public class ChessIntelligence {
 
     public Map<String, Object> playerProfile(String username) {
         List<Game> all = gameRepository.findByUsernameOrderByPlayedAtDesc(username);
-        List<Game> games = all.stream()
+        List<Game> games = gameRepository.findStatsGames(username).stream()
                 .filter(g -> g.getAnalysisStatus() == AnalysisStatus.ANALYZED).toList();
 
         Map<String, Object> profile = new LinkedHashMap<>();

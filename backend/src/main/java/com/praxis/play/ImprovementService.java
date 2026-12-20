@@ -330,7 +330,7 @@ public class ImprovementService {
 
     /** Accuracy in one ECO across ALL games — the metric allowed to cross populations. */
     private Double ecoAccuracy(String username, String eco) {
-        List<Double> vals = games.findByUsernameOrderByPlayedAtDesc(username).stream()
+        List<Double> vals = games.findStatsGames(username).stream()
                 .filter(Game::hasAccuracy)
                 .filter(g -> g.getOpeningEco() != null && g.getOpeningEco().equalsIgnoreCase(eco))
                 .map(Game::getAccuracy)

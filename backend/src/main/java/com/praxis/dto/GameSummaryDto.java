@@ -1,6 +1,7 @@
 package com.praxis.dto;
 
 import com.praxis.domain.Game;
+import com.praxis.domain.GameKind;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -21,7 +22,9 @@ public record GameSummaryDto(
     int mistakeCount,
     /** Inside the analysis scope (time control and date range)? An unanalysed game
      *  outside it is synced on purpose, not waiting for analysis. */
-    boolean inAnalysisScope
+    boolean inAnalysisScope,
+    /** Why the game is left out of statistics ("unrated", "Chess960"), or null when it counts (GameKind). */
+    String notInStats
 ) {
     public static GameSummaryDto from(Game g) {
         return from(g, 0, true);
@@ -36,6 +39,14 @@ public record GameSummaryDto(
                 g.getTimeClass(), g.getTimeControl(), g.getPlayerColor(),
                 g.getResult(), g.getOpeningEco(), g.getOpeningName(),
                 g.getAnalysisStatus().name(), rating,
-                g.getAccuracy(), mistakeCount, inAnalysisScope);
+                g.getAccuracy(), mistakeCount, inAnalysisScope, whyNotInStats(g));
+    }
+
+    static String whyNotInStats(Game g) {
+        if (g.countsInStats()) return null;
+        if (g.getRules() != null && !GameKind.CHESS.equals(g.getRules())) {
+            return "chess960".equals(g.getRules()) ? "Chess960" : g.getRules();
+        }
+        return "unrated";
     }
 }

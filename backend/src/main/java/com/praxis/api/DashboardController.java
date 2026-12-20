@@ -33,7 +33,8 @@ public class DashboardController {
     @GetMapping("/stats")
     public ResponseEntity<DashboardStatsDto> getStats() {
         String username = player.username();
-        List<Game> games = gameRepository.findByUsernameOrderByPlayedAtDesc(username);
+        // Rated standard chess only: coach games and Chess960 have ratings of their own (GameKind).
+        List<Game> games = gameRepository.findStatsGames(username);
 
         int wins     = (int) games.stream().filter(g -> "win".equals(g.getResult())).count();
         int losses   = (int) games.stream().filter(g -> "loss".equals(g.getResult())).count();

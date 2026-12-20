@@ -41,6 +41,17 @@ public class Game {
     @Column(nullable = false, length = 64)
     private String username;
 
+    /**
+     * Chess.com's "rated" for the game; false for coach games. Null when not
+     * known (synced before this was read, and the PGN cannot say): counts.
+     */
+    @Column(name = "rated")
+    private Boolean rated;
+
+    /** Chess.com's "rules": "chess", or a variant such as "chess960". Null: not read yet. */
+    @Column(name = "rules", length = 24)
+    private String rules;
+
     @Column(name = "played_at")
     private OffsetDateTime playedAt;
 
@@ -102,6 +113,11 @@ public class Game {
      * the trend chart look like improvement as the zeros aged out of the moving
      * window. A genuine chess accuracy of exactly 0.0 does not occur.
      */
+    /** Rated standard chess: what ratings, win rates, openings and patterns are about (GameKind). */
+    public boolean countsInStats() {
+        return GameKind.countsInStats(rated, rules);
+    }
+
     public boolean hasAccuracy() {
         return accuracy != null && accuracy > 0.0;
     }

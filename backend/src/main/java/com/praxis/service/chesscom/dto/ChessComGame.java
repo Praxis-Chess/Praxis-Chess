@@ -11,5 +11,9 @@ public record ChessComGame(
     @JsonProperty("end_time") long endTime,
     @JsonProperty("time_class") String timeClass,
     ChessComPlayer white,
-    ChessComPlayer black
+    ChessComPlayer black,
+    /** False for unrated games, coach games among them. */
+    Boolean rated,
+    /** "chess", or a variant: "chess960", "threecheck", … */
+    String rules
 ) {}
