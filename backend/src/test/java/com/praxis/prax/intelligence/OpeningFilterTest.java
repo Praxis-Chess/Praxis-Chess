@@ -70,6 +70,8 @@ class OpeningFilterTest {
         library.add(game("C21", null, "WIN"));   // only 1 — below any sane minimum
 
         Mockito.when(games.findByUsernameOrderByPlayedAtDesc(USER)).thenReturn(library);
+        // Figures come from rated standard games only (GameKind); every game here counts.
+        Mockito.when(games.findStatsGames(USER)).thenReturn(library);
 
         intel = new ChessIntelligence(games, errors, eco, Mockito.mock(com.praxis.service.diagnosis.VerifiedMistakes.class));
     }

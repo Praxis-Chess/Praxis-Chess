@@ -38,6 +38,11 @@ public class PracticeAnalysisProgress {
         return gameId == null ? Optional.empty() : Optional.ofNullable(byGame.get(gameId));
     }
 
+    /** A practice game is being analysed now. */
+    public boolean active() {
+        return !byGame.isEmpty();
+    }
+
     /** A sink that records into this tracker under the given game id. */
     public AnalysisProgressSink sinkFor(UUID gameId) {
         return new AnalysisProgressSink() {

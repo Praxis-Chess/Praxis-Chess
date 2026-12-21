@@ -207,6 +207,11 @@ public class SyncService {
         }
     }
 
+    /** A sync is running or waiting to; no database call. */
+    public boolean busy() {
+        return syncing || syncQueued;
+    }
+
     public SyncStatus getStatus() {
         String username = player.username();
         long pending  = gameRepository.countByUsernameAndAnalysisStatusInTimeClasses(username, AnalysisStatus.PENDING,

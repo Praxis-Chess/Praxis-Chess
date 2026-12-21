@@ -40,7 +40,7 @@ public final class BackupDto {
      *                       "unchanged since the newest one"
      * @param snapshots      newest first
      */
-    public record Overview(boolean configured, boolean serviceRunning, boolean docker, String dir,
+    public record Overview(boolean configured, boolean serviceRunning, boolean docker, String install, String dir,
                            Instant lastCheckAt, String lastCheckResult, String lastError,
                            int count, long totalBytes, Snapshot latest, Verification lastVerification,
                            List<Snapshot> snapshots, Commands commands) {}

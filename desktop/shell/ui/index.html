@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Praxis Chess</title>
+<!--
+  The window's own page, shown until Praxis answers. Three states, drawn as approved on the canvas
+  "Praxis desktop loading screen" (December 2026):
+    starting   the mark breathes, "Starting"                         (C · Quiet)
+    first run  the wordmark, only its mark breathes, one line below
+    error      the still mark, what went wrong, Try again / Open the logs folder
+  The window drives it with window.praxis.*; the buttons ask the window through a navigation it cancels
+  (https://praxis.invalid/...), so this page needs no Tauri permissions either.
+-->
+<style>
+@font-face { font-family: 'Inter Tight'; font-weight: 400; src: url(fonts/inter-tight-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Inter Tight'; font-weight: 500; src: url(fonts/inter-tight-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Inter Tight'; font-weight: 600; src: url(fonts/inter-tight-latin-600-normal.woff2) format('woff2'); }
+:root { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: #000; color: #F2EDEA; font-family: 'Inter Tight', 'Segoe UI', system-ui, sans-serif; }
+body { display: flex; align-items: center; justify-content: center; user-select: none; -webkit-user-select: none; cursor: default; }
+body.error { background: radial-gradient(760px 560px at 78% 12%, rgba(255,255,255,0.045), transparent 70%), #000; }
+[hidden] { display: none !important; }
+
+@keyframes breathe { 0%, 100% { opacity: .45 } 50% { opacity: 1 } }
+.breathe { animation: breathe 2.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .breathe { animation: none; } }
+
+.state { display: flex; flex-direction: column; align-items: center; }
+#starting { gap: 18px; }
+#firstrun { gap: 22px; }
+.status { margin: 0; font-size: 13px; color: #6D6662; }
+#starting .status { letter-spacing: 0.06em; }
+#firstrun .status { letter-spacing: 0.04em; }
+.wordmark { display: flex; align-items: flex-start; gap: 14px; }
+.wordmark .word { margin-top: 12px; }
+
+#error { width: 460px; max-width: calc(100vw - 48px); gap: 18px; text-align: center; }
+#error .mark { opacity: 0.45; }
+#error h1 { margin: 0; font-size: 22px; font-weight: 600; text-wrap: balance; }
+#error p { margin: 0; font-size: 14px; line-height: 1.55; color: #A29B96; }
+.actions { display: flex; gap: 10px; margin-top: 6px; }
+button { height: 40px; padding: 0 20px; border-radius: 6px; font: 500 14px 'Inter Tight', 'Segoe UI', system-ui, sans-serif; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible { outline: 2px solid #F2EDEA; outline-offset: 2px; }
+.primary { border: none; background: #E7A6D6; color: #1A1416; font-weight: 600; }
+.secondary { border: 1px solid rgba(255,255,255,0.16); background: transparent; color: #F2EDEA; }
+</style>
+</head>
+<body>
+<main id="starting" class="state">
+  <img class="mark breathe" src="mark.png" alt="Praxis" width="56" height="52">
+  <p class="status" role="status">Starting</p>
+</main>
+
+<main id="firstrun" class="state" hidden>
+  <div class="wordmark" role="img" aria-label="Praxis">
+    <img class="breathe" src="mark.png" alt="" width="51" height="47">
+    <img class="word" src="word.png" alt="" width="117" height="33">
+  </div>
+  <p class="status" role="status">Setting up Praxis on this computer…</p>
+</main>
+
+<main id="error" class="state" role="alert" hidden>
+  <img class="mark" src="mark.png" alt="" width="56" height="52">
+  <h1 id="error-title"></h1>
+  <p id="error-text"></p>
+  <div class="actions">
+    <button type="button" class="primary" id="retry">Try again</button>
+    <button type="button" class="secondary" id="logs">Open the logs folder</button>
+  </div>
+</main>
+
+<script>
+(function () {
+  function show(id) {
+    for (const el of document.querySelectorAll('.state')) el.hidden = el.id !== id;
+    document.body.classList.toggle('error', id === 'error');
+  }
+  function ask(action) { location.href = 'https://praxis.invalid/' + action; }
+
+  window.praxis = {
+    starting: function () { show('starting'); },
+    firstRun: function () { show('firstrun'); },
+    error: function (title, text) {
+      document.getElementById('error-title').textContent = title;
+      document.getElementById('error-text').textContent = text;
+      document.getElementById('retry').disabled = false;
+      show('error');
+      document.getElementById('retry').focus();
+    },
+  };
+
+  document.getElementById('retry').addEventListener('click', function () {
+    this.disabled = true;   // one try at a time; the window shows "Starting" again
+    ask('retry');
+  });
+  document.getElementById('logs').addEventListener('click', function () { ask('logs'); });
+})();
+</script>
+</body>
+</html>

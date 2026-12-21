@@ -48,6 +48,16 @@ test.describe('Settings → Backups', () => {
     expect(api.requestsMatching(/^\/api\/backups$/).length).toBeGreaterThanOrEqual(3)
   })
 
+  test('the desktop app says backups are not there yet, with no command and no button', async ({ page, api }) => {
+    api.json('/api/backups', data.backupsDesktop)
+    await page.goto('/settings')
+    const card = page.getByRole('region', { name: 'Backups' })
+    await expect(card).toContainText('Not in the desktop app yet')
+    await expect(card.getByRole('button')).toHaveCount(0)
+    await expect(card).not.toContainText('docker')
+    await expect(card).not.toContainText('restore')
+  })
+
   test('says how to start the backup service when it is not running', async ({ page, api }) => {
     api.json('/api/backups', data.backupsNotRunning)
     await page.goto('/settings')

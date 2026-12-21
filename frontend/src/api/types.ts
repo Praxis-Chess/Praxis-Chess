@@ -933,6 +933,8 @@ export interface SetupStatus {
   /** Nothing failed: syncing and engine analysis work. */
   ready: boolean
   docker: boolean
+  /** How Praxis was installed; the desktop app shows no commands. Absent from older servers. */
+  install?: 'dev' | 'docker' | 'desktop'
   stockfish: string | null
   checks: SetupCheck[]
   models: SetupModel[]
@@ -955,6 +957,8 @@ export interface BackupOverview {
   configured: boolean
   service_running: boolean
   docker: boolean
+  /** How Praxis was installed. Absent from older servers. */
+  install?: 'dev' | 'docker' | 'desktop'
   dir: string | null
   /** Last time the data was captured: a new snapshot, or "unchanged". */
   last_check_at: string | null

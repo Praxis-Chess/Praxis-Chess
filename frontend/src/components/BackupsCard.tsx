@@ -77,6 +77,16 @@ export function BackupsCard() {
   })
 
   if (!b) return null
+  // The desktop app takes its backups itself in a later version (desktop plan, Phase 4); until then there is
+  // nothing to show and no command to give.
+  if (b.install === 'desktop') {
+    return (
+      <section id="backups" className="card" aria-labelledby="backups-title">
+        <h2 id="backups-title" style={{ fontSize: 'var(--fs-section)', marginBottom: 6 }}>Backups</h2>
+        <p style={muted}>Not in the desktop app yet. Automatic backups arrive in an update.</p>
+      </section>
+    )
+  }
   const shown: BackupSnapshot[] = all ? b.snapshots : b.snapshots.slice(0, SHOWN)
   const target = b.latest?.file ?? 'praxis-YYYYMMDD-HHMMSS.sql.gz'
   const withFile = (c: string) => c.replace('{file}', target)

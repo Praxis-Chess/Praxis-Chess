@@ -29,9 +29,10 @@ public final class SetupDto {
 
     /**
      * @param ready  nothing FAILed: syncing and engine analysis work
-     * @param docker running inside the Docker install (changes the fix commands)
+     * @param docker  running inside the Docker install (changes the fix commands)
+     * @param install "dev", "docker" or "desktop" (Install.Kind): the desktop app shows no commands
      */
-    public record Status(boolean ready, boolean docker, String stockfish, List<Check> checks, List<Model> models) {}
+    public record Status(boolean ready, boolean docker, String install, String stockfish, List<Check> checks, List<Model> models) {}
 
     /** The player whose games this install reads. */
     public record Player(String username, String source) {}

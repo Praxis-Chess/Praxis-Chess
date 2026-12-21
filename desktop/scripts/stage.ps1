@@ -1,0 +1,49 @@
+# Puts the program folder together, as the installer will lay it out:
+#   Praxis Chess.exe   the window (desktop\shell)
+#   runtime\ pgsql\ engine\ licenses\   from fetch-runtimes.ps1
+#   app\               the app from build-jar.ps1, with the desktop settings (desktop\app\application.yml)
+#
+#   stage.ps1                     builds the window (release) and stages it in desktop\build\stage\Praxis Chess
+#   stage.ps1 -To <folder>        stages it somewhere else, e.g. a folder with an accented or Devanagari name
+#   stage.ps1 -DebugWindow        uses a debug build of the window: quicker to build, and it prints to a console
+# Needs Rust (cargo) and the results of fetch-runtimes.ps1 and build-jar.ps1.
+param([string]$To, [switch]$DebugWindow)
+$ErrorActionPreference = "Stop"
+$desktop = Split-Path -Parent $PSScriptRoot
+$build = Join-Path $desktop "build"
+$shell = Join-Path $desktop "shell"
+if (-not $To) { $To = Join-Path $build "stage\Praxis Chess" }
+
+foreach ($need in "runtimes\pgsql\bin\pg_ctl.exe", "runtimes\runtime\bin\java.exe", "runtimes\engine\stockfish.exe",
+                  "app\praxis-chess.jar", "app\praxis.jsa") {
+  if (-not (Test-Path (Join-Path $build $need))) { throw "Missing build\${need}: run fetch-runtimes.ps1 and build-jar.ps1 first." }
+}
+
+# -- the window ---------------------------------------------------------------------------------------------------
+$kind = if ($DebugWindow) { "debug" } else { "release" }
+Push-Location $shell
+try {
+  $cargoArgs = @("build", "--locked")
+  if (-not $DebugWindow) { $cargoArgs += "--release" }
+  & cargo @cargoArgs
+  if ($LASTEXITCODE) { throw "cargo build failed" }
+} finally { Pop-Location }
+$exe = Join-Path $shell "target\$kind\praxis-chess.exe"
+
+# -- the folder ---------------------------------------------------------------------------------------------------
+# robocopy /MIR copies only what changed, and removes what is no longer there. Exit codes below 8 mean success.
+function Sync-Folder($from, $into) {
+  robocopy $from $into /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "robocopy $from failed ($LASTEXITCODE)" }
+}
+New-Item -ItemType Directory -Force $To | Out-Null
+foreach ($d in "runtime", "pgsql", "engine", "licenses") { Sync-Folder (Join-Path $build "runtimes\$d") (Join-Path $To $d) }
+Sync-Folder (Join-Path $build "app") (Join-Path $To "app")
+Copy-Item (Join-Path $desktop "app\application.yml") (Join-Path $To "app\application.yml") -Force
+New-Item -ItemType Directory -Force (Join-Path $To "licenses\inter-tight") | Out-Null
+Copy-Item (Join-Path $shell "ui\fonts\OFL.txt") (Join-Path $To "licenses\inter-tight\OFL.txt") -Force
+Copy-Item $exe (Join-Path $To "Praxis Chess.exe") -Force
+
+$mb = [math]::Round(((Get-ChildItem $To -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
+Write-Host "Staged in $To ($mb MB, $kind window)" -ForegroundColor Green
+exit 0   # robocopy leaves 1 ("files copied") in $LASTEXITCODE

@@ -71,6 +71,11 @@ public class LibraryDiagnosisJob {
         return true;
     }
 
+    /** The job's state alone, without the database counts status() reads. */
+    public State state() {
+        return state;
+    }
+
     public void requestStop() {
         stopRequested = true;
     }

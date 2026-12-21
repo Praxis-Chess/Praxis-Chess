@@ -38,6 +38,17 @@ test.describe('Setup checklist', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('docker compose up -d searxng')
   })
 
+  test('the desktop app gives a sentence to follow, never a command to copy', async ({ page, api }) => {
+    api.json('/api/setup/status', data.setupDesktop)
+    api.json('/api/backups', data.backupsDesktop)
+    await page.goto('/settings')
+    const toggle = page.getByRole('button', { name: /Setup ·/ }).first()
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    await expect(page.getByText('Install Praxis Chess again: the engine comes with it, and your games are kept')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Copy the / })).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText('docker')
+  })
+
   test('a working install shows no checklist on Today', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()

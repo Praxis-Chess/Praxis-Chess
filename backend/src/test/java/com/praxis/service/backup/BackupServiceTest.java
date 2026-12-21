@@ -173,4 +173,17 @@ class BackupServiceTest {
         assertThat(BackupService.size(41 * 1048576L)).isEqualTo("41.0 MB");
         assertThat(BackupService.ago(Instant.now().minus(Duration.ofDays(3)))).isEqualTo("3 days ago");
     }
+
+    /** Desktop plan, Phase 4 builds them; until then the app says so instead of giving Docker commands. */
+    @Test
+    void theDesktopAppSaysBackupsAreNotThereYet() {
+        var desktop = new BackupService(dir, new BackupProperties(null, null), com.praxis.config.Install.Kind.DESKTOP);
+        var c = desktop.check();
+        assertThat(c.state()).isEqualTo(com.praxis.dto.SetupDto.State.SKIP);
+        assertThat(c.fix()).isNull();
+        assertThat(desktop.overview().install()).isEqualTo("desktop");
+        var r = desktop.snapshot("manual", Duration.ofSeconds(1));
+        assertThat(r.ok()).isFalse();
+        assertThat(r.error()).doesNotContain("docker");
+    }
 }
