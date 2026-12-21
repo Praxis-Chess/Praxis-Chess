@@ -4,6 +4,7 @@ import type { AiStatus,
   PlanRecall,
   SincePlan,
   BackupOverview,
+  BackupRestarting,
   BackupResult,
   PlayerSaved,
   PlayerView,
@@ -65,6 +66,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
  * Re-analysis was refused because no backup could be taken first. The UI shows
  * the reason and offers to go ahead without one.
  */
+/** The answer to a restore or import: 202 while Praxis restarts, else the reason it would not. */
+async function restarting(res: Response): Promise<BackupRestarting> {
+  const body = await res.json().catch(() => ({}))
+  if (res.status === 202) return body as BackupRestarting
+  throw new Error(body.error ?? `API error ${res.status}`)
+}
+
 export class BackupFailedError extends Error {
   constructor(message: string) {
     super(message)
@@ -272,6 +280,20 @@ export const api = {
       const res = await fetch(`${BASE}/backups`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
       if (res.ok || res.status === 503) return (await res.json()) as BackupResult
       throw new Error(`API error ${res.status}: ${await res.text()}`)
+    },
+    /** Desktop app: restore a snapshot. Praxis restarts to do it; a refusal is thrown with its reason. */
+    restore: async (file: string): Promise<BackupRestarting> => {
+      const res = await fetch(`${BASE}/backups/restore`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file }),
+      })
+      return restarting(res)
+    },
+    /** Desktop app: add a backup file from another install and restore it. Praxis restarts to do it. */
+    importFile: async (file: File): Promise<BackupRestarting> => {
+      const form = new FormData()
+      form.append('file', file)
+      const res = await fetch(`${BASE}/backups/import`, { method: 'POST', body: form })
+      return restarting(res)
     },
   },
 

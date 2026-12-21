@@ -1016,22 +1016,26 @@ export const setupDesktop: SetupStatus = {
     c.key === 'stockfish' ? { ...c, state: 'FAIL', detail: 'The engine did not start',
       fix: 'Install Praxis Chess again: the engine comes with it, and your games are kept' }
     : c.key === 'voice' || c.key === 'web' ? { ...c, state: 'SKIP', detail: 'Not in the desktop app yet' }
-    : c.key === 'backups' ? { ...c, state: 'SKIP', detail: 'Not in the desktop app yet' }
+    : c.key === 'backups' ? { ...c, state: 'OK', detail: 'Last backup 3 h ago · 3 snapshots · 4.5 MB', fix: null }
     : c),
 }
 
-/** The desktop app before it takes backups itself (desktop plan, Phase 4). */
+/** The desktop app: it takes its own backups and restores from the list (no commands to copy). */
 export const backupsDesktop: BackupOverview = {
   ...backups,
   install: 'desktop',
-  configured: false,
-  service_running: false,
-  dir: null,
-  count: 0,
-  total_bytes: 0,
-  latest: null,
-  last_verification: null,
-  snapshots: [],
+  docker: false,
+  dir: 'C:\\Users\\Zoe\\AppData\\Local\\PraxisChessData\\backups',
+  last_restore: null,
+}
+
+/** The desktop app an hour after a restore asked for in Settings. */
+export const backupsDesktopRestored: BackupOverview = {
+  ...backupsDesktop,
+  last_restore: {
+    ok: true, file: 'praxis-20261013-090000.sql.gz', undo: 'praxis-20261015-110000.sql.gz', error: null,
+    at: new Date(Date.now() - 60 * 60_000).toISOString(),
+  },
 }
 
 /** The dev stack started without the backup service. */

@@ -972,6 +972,23 @@ export interface BackupOverview {
   snapshots: BackupSnapshot[]
   /** `{file}` marks where a snapshot name goes. */
   commands: { list: string; snapshot: string; restore: string; restore_side: string; restore_direct: string }
+  /** Desktop app: the last restore of the past day. Absent from older servers. */
+  last_restore?: BackupRestore | null
+}
+
+export interface BackupRestore {
+  ok: boolean
+  file: string | null
+  /** The snapshot of the data as it was before: restoring it undoes this one. */
+  undo: string | null
+  error: string | null
+  at: string | null
+}
+
+/** Praxis is restarting to restore `file`. */
+export interface BackupRestarting {
+  file: string
+  restarting: true
 }
 
 export interface BackupResult {

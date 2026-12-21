@@ -48,14 +48,70 @@ test.describe('Settings → Backups', () => {
     expect(api.requestsMatching(/^\/api\/backups$/).length).toBeGreaterThanOrEqual(3)
   })
 
-  test('the desktop app says backups are not there yet, with no command and no button', async ({ page, api }) => {
+  test('the desktop app restores from the list after asking, with no command to copy', async ({ page, api }) => {
+    const restored: string[] = []
+    api.set('/api/backups/restore', (req: Request) => {
+      restored.push(req.postDataJSON().file)
+      return { status: 202, body: { file: req.postDataJSON().file, restarting: true } }
+    })
     api.json('/api/backups', data.backupsDesktop)
     await page.goto('/settings')
     const card = page.getByRole('region', { name: 'Backups' })
-    await expect(card).toContainText('Not in the desktop app yet')
-    await expect(card.getByRole('button')).toHaveCount(0)
     await expect(card).not.toContainText('docker')
-    await expect(card).not.toContainText('restore')
+
+    await card.getByText(/^Snapshots \(3\)/).click()
+    const first = card.getByRole('button', { name: 'Restore praxis-20261014-090000.sql.gz' })
+    await first.click()
+    const ask = card.getByRole('group', { name: 'Confirm restore' })
+    await expect(ask).toContainText('Praxis saves your current data as a snapshot first')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(ask).toHaveCount(0)
+    expect(restored).toEqual([])
+
+    await first.click()
+    await card.getByRole('button', { name: 'Restore and restart' }).click()
+    await expect(card.getByRole('status').filter({ hasText: 'Restarting' }))
+      .toHaveText('Restarting Praxis to restore praxis-20261014-090000.sql.gz…')
+    expect(restored).toEqual(['praxis-20261014-090000.sql.gz'])
+    await expect(card.getByRole('button', { name: 'Back up now' })).toBeDisabled()
+
+    await card.getByText('How to restore').click()
+    await expect(card).toContainText('choose Restore beside one')
+  })
+
+  test('the desktop app imports a backup file from a Docker install, and says why when it cannot', async ({ page, api }) => {
+    let refuse = true
+    let posted = ''
+    api.set('/api/backups/import', (req: Request) => {
+      posted = req.headers()['content-type'] ?? ''
+      return refuse
+        ? { status: 409, body: { error: 'This file is not a Praxis backup: it holds no games table.' } }
+        : { status: 202, body: { file: 'praxis-20261019-083000.sql.gz', restarting: true } }
+    })
+    api.json('/api/backups', data.backupsDesktop)
+    await page.goto('/settings')
+    const card = page.getByRole('region', { name: 'Backups' })
+    const file = { name: 'praxis-20261019-083000.sql.gz', mimeType: 'application/gzip', buffer: Buffer.from([31, 139, 8, 0]) }
+
+    await card.getByLabel('Backup file to import').setInputFiles(file)
+    await expect(card.getByRole('group', { name: 'Confirm restore' })).toContainText('praxis-20261019-083000.sql.gz')
+    await card.getByRole('button', { name: 'Restore and restart' }).click()
+    await expect(card.getByRole('alert')).toHaveText('This file is not a Praxis backup: it holds no games table.')
+    expect(posted).toContain('multipart/form-data')
+
+    refuse = false
+    await card.getByLabel('Backup file to import').setInputFiles(file)
+    await card.getByRole('button', { name: 'Restore and restart' }).click()
+    await expect(card.getByRole('status').filter({ hasText: 'Restarting' }))
+      .toHaveText('Imported as praxis-20261019-083000.sql.gz. Restarting Praxis to restore it…')
+  })
+
+  test('after a restore the desktop app says what it did and how to undo it', async ({ page, api }) => {
+    api.json('/api/backups', data.backupsDesktopRestored)
+    await page.goto('/settings')
+    const notice = page.getByRole('region', { name: 'Backups' }).getByRole('status').first()
+    await expect(notice).toContainText('Restored praxis-20261013-090000.sql.gz 1 h ago')
+    await expect(notice).toContainText('praxis-20261015-110000.sql.gz: restoring it undoes this')
   })
 
   test('says how to start the backup service when it is not running', async ({ page, api }) => {

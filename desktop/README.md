@@ -10,6 +10,7 @@ Work in progress: the parts that turn Praxis into an installable Windows app.
 | `scripts/poc.ps1` | Runs Praxis from those parts alone and checks it |
 | `shell/` | The window (Tauri 2, Rust): starts and stops PostgreSQL and Java, loading and error screens, tray, close dialog |
 | `scripts/stage.ps1` | Builds the window and puts the program folder together in `build/stage`, as the installer will |
-| `scripts/check-window.ps1` | Starts the staged app with test data and checks start, second start, `--quit`, a crash and odd folder names |
+| `scripts/check-backups.ps1` | Checks the desktop backups against a real PostgreSQL, and a snapshot both ways with Docker |
+| `scripts/check-window.ps1` | Starts the staged app with test data and checks start, second start, `--quit`, a restore through Settings, a crash and odd folder names |
 
 `build/` and `shell/target/` are never committed. The scripts need Node.js and Git; the window needs Rust.

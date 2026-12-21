@@ -9,6 +9,10 @@ import com.praxis.config.AiProperties;
 import com.praxis.config.AppProperties;
 import com.praxis.config.BackupProperties;
 import com.praxis.config.ReportProperties;
+import com.praxis.service.backup.DesktopPreflight;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 @SpringBootApplication
 @EnableAsync
@@ -16,6 +20,23 @@ import com.praxis.config.ReportProperties;
 public class PraxisChessApplication {
 
     public static void main(String[] args) {
+        // The desktop app only: a restore asked for in Settings, or a snapshot before a new build first starts.
+        DesktopPreflight.run(version(), build());
         SpringApplication.run(PraxisChessApplication.class, args);
+    }
+
+    static String version() {
+        return PraxisChessApplication.class.getPackage().getImplementationVersion();
+    }
+
+    /** The version plus the JAR's size and time; null when not started from a JAR (the IDE). */
+    static String build() {
+        try {
+            Path jar = Path.of(PraxisChessApplication.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (!Files.isRegularFile(jar)) return null;
+            return version() + "+" + Files.size(jar) + "-" + Files.getLastModifiedTime(jar).toMillis();
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

@@ -5,14 +5,22 @@
 #   check-window.ps1                        the staged folder in desktop\build\stage
 #   check-window.ps1 -Names all             also from folders named with an accent and in Devanagari
 #   check-window.ps1 -Names odd             only those two
+#   check-window.ps1 -Backup <file.sql.gz>  in the plain folder, also imports this Docker snapshot through Settings
+#                                           and checks the window restarts the app to restore it (default: the
+#                                           newest in backups\dev, if any; -Backup none to skip)
 # Run it from this computer's terminal: Java cannot start inside a sandboxed shell. It never touches your real data
 # (%LOCALAPPDATA%\PraxisChessData): the data goes to desktop\build\check.
-param([ValidateSet("plain", "odd", "all")][string]$Names = "plain")
+param([ValidateSet("plain", "odd", "all")][string]$Names = "plain", [string]$Backup)
 $ErrorActionPreference = "Stop"
 $desktop = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $desktop "build"
 $stage = Join-Path $build "stage\Praxis Chess"
 if (-not (Test-Path (Join-Path $stage "Praxis Chess.exe"))) { throw "Run stage.ps1 first." }
+if (-not $Backup) {
+  $Backup = Get-ChildItem (Join-Path (Split-Path -Parent $desktop) "backups\dev\praxis-*.sql.gz") -ErrorAction SilentlyContinue |
+    Sort-Object Name | Select-Object -Last 1 -ExpandProperty FullName
+}
+if ($Backup -eq "none") { $Backup = $null }
 $script:failed = 0
 
 function Report([string]$name, [bool]$ok, [string]$detail = "") {
@@ -122,6 +130,25 @@ function Invoke-Case([string]$label, [string]$program, [string]$data) {
   Report "second start: Praxis answers" ($ready -and $ready.line -match "Praxis answers") $(if ($ready) { "{0:n1} s" -f $ready.seconds })
   $again = (Get-Content $log | Select-Object -Skip $after) -match "first run"
   Report "no setup the second time" (-not $again)
+
+  # -- Settings → Backups → Import: the app restarts, the window waits, the restore lands ---------------------------
+  if ($Backup -and $label -eq "Plain folder") {
+    $after = Get-LineCount $log
+    $code = & curl.exe -s -o NUL -w "%{http_code}" -F "file=@$Backup" "http://127.0.0.1:$port/api/backups/import"
+    Report "import is accepted" ($code -eq "202") "HTTP $code, $(Split-Path -Leaf $Backup)"
+    $restart = Wait-Line $log "asked to be started again" $after 30
+    Report "the window restarts the app" ($null -ne $restart)
+    $ready = Wait-Line $log "Praxis answers on|could not|stopped unexpectedly|taking too long" $after 600
+    Report "Praxis answers after the restore" ($ready -and $ready.line -match "Praxis answers") $(if ($ready) { "{0:n1} s" -f $ready.seconds })
+    $b = Invoke-RestMethod "http://127.0.0.1:$port/api/backups"
+    Report "the restore says it worked" ($b.last_restore.ok -eq $true) "undo: $($b.last_restore.undo)"
+    $games = @(Invoke-RestMethod "http://127.0.0.1:$port/api/games")
+    if ($games.Count -eq 1 -and $games[0] -is [array]) { $games = $games[0] }
+    $player = Invoke-RestMethod "http://127.0.0.1:$port/api/settings/player"
+    Report "the games are there, under their player" ($games.Count -gt 0 -and $player.username) "$($games.Count) games, $($player.username) ($($player.source))"
+    $snaps = @($b.snapshots | ForEach-Object reason)
+    Report "the data from before was saved first" ($snaps -contains "before-restore" -and $snaps -contains "imported") ($snaps -join ", ")
+  }
 
   # -- the window is ended (crash, Task Manager) ----------------------------------------------------------------------
   Stop-Process -Id $w.Id -Force

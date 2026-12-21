@@ -4,6 +4,7 @@
 # every value that differs per computer in environment variables:
 #   PRAXIS_PORT, PRAXIS_DB_PORT, POSTGRES_PASSWORD   ports and the generated database password
 #   PRAXIS_ENGINE, PRAXIS_BACKUPS                    the bundled Stockfish, the backups folder
+#   PRAXIS_PG_BIN                                    PostgreSQL's tools, for the backups (pg_dump, psql)
 #   PRAXIS_OLLAMA_URL                                Ollama, when it is not the usual one
 #   PRAXIS_TOKEN, PRAXIS_INSTANCE                    the window's launch token and id
 #   PRAXIS_LOGS                                      the logs folder, in the data folder
@@ -58,6 +59,12 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
     time-zone: UTC
+
+  # Settings → Backups → "Import a backup file": a Docker install's snapshots are well above the 1 MB default.
+  servlet:
+    multipart:
+      max-file-size: 4GB
+      max-request-size: 4GB
 
   # Requests in flight finish before the app stops (the window's "Stop and close").
   lifecycle:

@@ -378,6 +378,7 @@ pub fn start_java(p: &Paths, l: &Launch) -> io::Result<Child> {
         .env("PRAXIS_INSTANCE", l.instance)
         .env("PRAXIS_ENGINE", p.program.join(r"engine\stockfish.exe"))
         .env("PRAXIS_BACKUPS", p.data.join("backups"))
+        .env("PRAXIS_PG_BIN", p.program.join("pgsql").join("bin"))
         .env("PRAXIS_LOGS", p.logs())
         .stdout(Stdio::null())
         .stderr(errors);

@@ -6,6 +6,7 @@ import com.praxis.config.BackupProperties;
 import com.praxis.config.Install;
 import com.praxis.dto.BackupDto.Commands;
 import com.praxis.dto.BackupDto.Overview;
+import com.praxis.dto.BackupDto.Restore;
 import com.praxis.dto.BackupDto.Result;
 import com.praxis.dto.BackupDto.Snapshot;
 import com.praxis.dto.BackupDto.Verification;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -25,17 +27,22 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * The app's side of the backups. The backup service (docker/backup/backup.sh)
- * does the work and writes index.jsonl, verify.jsonl and status.json; this
- * reads them, and asks for a snapshot by leaving a request file it answers.
+ * The app's side of the backups. In the Docker installs the backup service
+ * (docker/backup/backup.sh) does the work and writes index.jsonl, verify.jsonl
+ * and status.json; this reads them, and asks for a snapshot by leaving a
+ * request file it answers. In the desktop app {@link BackupEngine} does the same
+ * work inside the app and writes the same files, and a restore is finished by
+ * {@link DesktopPreflight} when the app starts again.
  *
- * Nothing here writes or deletes a snapshot.
+ * Nothing here deletes a snapshot.
  */
 @Service
 public class BackupService {
@@ -51,6 +58,8 @@ public class BackupService {
     private final Path requests;
     private final boolean docker;
     private final Install.Kind kind;
+    /** The desktop app's own backups; null elsewhere. */
+    private final BackupEngine engine;
     private final ObjectMapper json = new ObjectMapper();
 
     private volatile Index cached;
@@ -58,7 +67,7 @@ public class BackupService {
     // Two constructors (the other is for tests), so Spring must be told which.
     @Autowired
     public BackupService(BackupProperties props, Install install) {
-        this(resolveDir(props), props, install.kind());
+        this(resolveDir(props), props, install.kind(), install.kind() == Install.Kind.DESKTOP ? desktopEngine() : null);
     }
 
     BackupService(Path dir, BackupProperties props, boolean docker) {
@@ -66,12 +75,31 @@ public class BackupService {
     }
 
     BackupService(Path dir, BackupProperties props, Install.Kind kind) {
+        this(dir, props, kind, null);
+    }
+
+    BackupService(Path dir, BackupProperties props, Install.Kind kind, BackupEngine engine) {
         this.kind = kind;
+        this.engine = engine;
         boolean docker = kind == Install.Kind.DOCKER;
         this.dir = dir;
         String r = props == null ? null : props.requestsDir();
         this.requests = r != null && !r.isBlank() ? Path.of(r) : dir == null ? null : dir.resolve(".requests");
         this.docker = docker;
+    }
+
+    private static BackupEngine desktopEngine() {
+        BackupEngine.Config c = BackupEngine.fromEnvironment(BackupService.class.getPackage().getImplementationVersion());
+        if (c == null) {
+            log.warn("[backup] desktop app without PRAXIS_BACKUPS and PRAXIS_PG_BIN: backups are off");
+            return null;
+        }
+        return new BackupEngine(c);
+    }
+
+    /** The desktop app's engine, for its scheduler; null elsewhere. */
+    public BackupEngine engine() {
+        return engine;
     }
 
     /** Configured, or backups/dev of the repository the backend was started from. */
@@ -97,15 +125,29 @@ public class BackupService {
         return new Overview(dir != null, serviceRunning(status), docker, kind.key(), dir == null ? null : dir.toString(),
                 lastCheck, text(status, "last_check_result"), text(status, "last_error"),
                 newestFirst.size(), idx.snapshots.stream().mapToLong(Snapshot::bytes).sum(),
-                newestFirst.isEmpty() ? null : newestFirst.getFirst(), lastVerification, newestFirst, commands());
+                newestFirst.isEmpty() ? null : newestFirst.getFirst(), lastVerification, newestFirst, commands(),
+                lastRestore());
+    }
+
+    /** The result DesktopPreflight left, if the restore was in the past day. */
+    private Restore lastRestore() {
+        if (kind != Install.Kind.DESKTOP || dir == null) return null;
+        try {
+            Path f = DesktopPreflight.resultFile(dir);
+            if (!Files.isReadable(f)) return null;
+            JsonNode r = json.readTree(Files.readString(f));
+            Instant at = epoch(r, "at_epoch");
+            if (at == null || Duration.between(at, Instant.now()).toHours() >= 24) return null;
+            return new Restore(r.path("ok").asBoolean(false), text(r, "file"), text(r, "undo"), text(r, "error"), at);
+        } catch (Exception e) {
+            log.debug("[backup] restore result unreadable: {}", e.getMessage());
+            return null;
+        }
     }
 
     /** The "Backups" row of the Setup checklist. Never FAIL: the app works without backups. */
     public Check check() {
-        if (kind == Install.Kind.DESKTOP) {
-            // Backups in the desktop app are built in Java (desktop plan, Phase 4); until then, say so plainly.
-            return new Check("backups", "Backups", State.SKIP, "Not in the desktop app yet", null);
-        }
+        if (kind == Install.Kind.DESKTOP) return desktopCheck();
         String start = docker ? "docker compose -f docker/compose.yaml up -d backup" : "docker compose up -d backup";
         if (dir == null) {
             return new Check("backups", "Backups", State.WARN, "Backup folder unknown",
@@ -133,6 +175,36 @@ public class BackupService {
         if (Duration.between(o.lastCheckAt(), Instant.now()).compareTo(CHECK_STALE) > 0) {
             return new Check("backups", "Backups", State.WARN, "Last backup " + ago(o.lastCheckAt()),
                     "Settings → Backups → Back up now");
+        }
+        StringBuilder d = new StringBuilder("Last backup ").append(ago(o.lastCheckAt()))
+                .append(" · ").append(o.count()).append(o.count() == 1 ? " snapshot" : " snapshots")
+                .append(" · ").append(size(o.totalBytes()));
+        if (o.lastVerification() != null) d.append(" · test restore ").append(ago(o.lastVerification().verifiedAt()));
+        return new Check("backups", "Backups", State.OK, d.toString(), null);
+    }
+
+    /** The same checks, in the desktop app's words: there is no service to start and no command to run. */
+    private Check desktopCheck() {
+        if (engine == null) {
+            return new Check("backups", "Backups", State.WARN, "Backups are off: this copy of Praxis was started without them",
+                    "Start Praxis from its own icon, not from a script");
+        }
+        Overview o = overview();
+        if ("error".equals(o.lastCheckResult())) {
+            return new Check("backups", "Backups", State.WARN, "The last backup failed: " + o.lastError(),
+                    "Settings → Backups → Back up now. If it fails again, the logs folder says why");
+        }
+        if (o.lastVerification() != null && !o.lastVerification().ok()) {
+            return new Check("backups", "Backups", State.WARN,
+                    "Test restore of " + o.lastVerification().file() + " failed: " + o.lastVerification().error(),
+                    "Settings → Backups → Back up now; the next test restore runs within a day");
+        }
+        if (o.count() == 0 || o.lastCheckAt() == null) {
+            return new Check("backups", "Backups", State.OK, "The first backup is taken a few minutes after start", null);
+        }
+        if (Duration.between(o.lastCheckAt(), Instant.now()).compareTo(CHECK_STALE) > 0) {
+            return new Check("backups", "Backups", State.OK, "Last backup " + ago(o.lastCheckAt())
+                    + ". The next is taken while Praxis is open", null);
         }
         StringBuilder d = new StringBuilder("Last backup ").append(ago(o.lastCheckAt()))
                 .append(" · ").append(o.count()).append(o.count() == 1 ? " snapshot" : " snapshots")
@@ -251,7 +323,12 @@ public class BackupService {
      */
     public Result snapshot(String reason, Duration timeout) {
         if (!reason.matches("[a-z-]+")) throw new IllegalArgumentException("bad reason: " + reason);
-        if (kind == Install.Kind.DESKTOP) return failed("Backups are not in the desktop app yet.");
+        if (kind == Install.Kind.DESKTOP) {
+            if (engine == null) return failed("Backups are off in this copy of Praxis.");
+            BackupEngine.SnapResult r = engine.snapshot(reason);
+            engine.recordCheck(r);
+            return new Result(r.ok(), r.file(), r.unchanged(), r.error());
+        }
         if (requests == null) return failed("The backup folder is unknown. Set praxis-chess.backup.dir.");
         if (!serviceRunning(status())) {
             return failed("The backup service is not running. Start it: "
@@ -296,6 +373,92 @@ public class BackupService {
 
     private static Result failed(String error) {
         return new Result(false, null, false, error);
+    }
+
+    // ── restore and import (desktop app) ────────────────────────────────────
+
+    /** Thrown when a restore or import cannot even be asked for; the message is for the player. */
+    public static class Refused extends RuntimeException {
+        public Refused(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * Asks for a restore at the next start, after checking the file. The caller
+     * then restarts the app ({@link DesktopPreflight#RESTART}); the restore runs
+     * before Spring starts, with the database to itself.
+     */
+    public void requestRestore(String file) {
+        if (kind != Install.Kind.DESKTOP || engine == null) {
+            throw new Refused("Restoring from Settings is only in the desktop app. See \"How to restore\".");
+        }
+        Path f = engine.resolve(file);
+        if (f == null) throw new Refused("There is no snapshot named " + file + ".");
+        String problem = engine.checkFile(f);
+        if (problem != null) throw new Refused(file + " cannot be restored: " + problem + ".");
+        try {
+            Path request = DesktopPreflight.requestFile(dir);
+            Files.createDirectories(request.getParent());
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("file", file);
+            r.put("requested_epoch", Instant.now().getEpochSecond());
+            Path tmp = request.resolveSibling("request.json.tmp");
+            Files.writeString(tmp, json.writeValueAsString(r) + "\n");
+            Files.move(tmp, request, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Files.deleteIfExists(DesktopPreflight.resultFile(dir));
+        } catch (IOException e) {
+            throw new Refused("Could not ask for the restore: " + e.getMessage());
+        }
+        log.info("[backup] restore of {} asked for; it runs when the app starts again", file);
+    }
+
+    /**
+     * Adds a backup file from elsewhere (a Docker install's backups folder) to
+     * this app's backups, under its own name when it is free, and indexes it.
+     * Refused unless it is a readable Praxis snapshot.
+     *
+     * @return the snapshot's name in the backups folder
+     */
+    public String importFile(InputStream upload, String originalName) {
+        if (kind != Install.Kind.DESKTOP || engine == null) {
+            throw new Refused("Importing a backup is only in the desktop app.");
+        }
+        Path tmp = null;
+        try {
+            Path work = dir.resolve(".work");
+            Files.createDirectories(work);
+            tmp = Files.createTempFile(work, "import-", ".upload");
+            try (InputStream in = upload) {
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (engine.checkFile(tmp) != null) {
+                throw new Refused("This file is not a readable backup: it is damaged, or not a .sql.gz file.");
+            }
+            if (!engine.snapshotCounts(tmp).containsKey("games")) {
+                throw new Refused("This file is not a Praxis backup: it holds no games table.");
+            }
+            String base = originalName == null ? "" : Path.of(originalName).getFileName().toString();
+            String name = BackupEngine.NAME.matcher(base).matches() && !Files.exists(dir.resolve(base))
+                    ? base : "praxis-" + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+                            .withZone(java.time.ZoneOffset.UTC).format(Instant.now()) + ".sql.gz";
+            if (Files.exists(dir.resolve(name))) throw new Refused("Try again in a second: " + name + " exists already.");
+            Files.move(tmp, dir.resolve(name));
+            tmp = null;
+            engine.importUnindexed();   // checksum file and index line, reason "imported"
+            log.info("[backup] imported {} as {}", originalName, name);
+            return name;
+        } catch (IOException e) {
+            throw new Refused("Could not save the file: " + e.getMessage());
+        } finally {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    // cleared at the next start
+                }
+            }
+        }
     }
 
     // ── wording ─────────────────────────────────────────────────────────────

@@ -47,6 +47,11 @@ DESKTOP_ONLY = DOCKER_ONLY | {
     "logging.logback.rollingpolicy.max-file-size",
     "logging.logback.rollingpolicy.max-history",
     "logging.logback.rollingpolicy.total-size-cap",
+    # "Import a backup file" in Settings: Docker backups are far above the 1 MB default
+    "spring.servlet",
+    "spring.servlet.multipart",
+    "spring.servlet.multipart.max-file-size",
+    "spring.servlet.multipart.max-request-size",
 }
 
 KEY = re.compile(r"^(\s*)([A-Za-z0-9_\-\"\[\]./]+):(\s|$)")
