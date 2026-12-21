@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.praxis.ai.Feature;
 import com.praxis.ai.ModelRouter;
 import com.praxis.config.AppProperties;
+import com.praxis.config.Install;
 import com.praxis.dto.SetupDto.Check;
 import com.praxis.dto.SetupDto.Model;
 import com.praxis.dto.SetupDto.State;
@@ -66,6 +67,7 @@ public class SetupStatusService {
     private final TtsClient tts;
     private final BackupService backups;
     private final SettingsService settings;
+    private final Install install;
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private final Path setupDir;
@@ -75,7 +77,7 @@ public class SetupStatusService {
 
     public SetupStatusService(DataSource dataSource, AppProperties props, StockfishService stockfish,
                               PlayerIdentity player, ModelRouter router, TtsClient tts, BackupService backups,
-                              SettingsService settings) {
+                              SettingsService settings, Install install) {
         this.dataSource = dataSource;
         this.props = props;
         this.stockfish = stockfish;
@@ -84,12 +86,17 @@ public class SetupStatusService {
         this.tts = tts;
         this.backups = backups;
         this.settings = settings;
+        this.install = install;
         String dir = System.getenv("PRAXIS_SETUP_DIR");
         this.setupDir = dir == null || dir.isBlank() ? null : Path.of(dir);
     }
 
     public boolean docker() {
         return setupDir != null;
+    }
+
+    private boolean desktop() {
+        return install.desktop();
     }
 
     public Status status() {
@@ -102,7 +109,7 @@ public class SetupStatusService {
         checks.addAll(optionalChecks());
         checks.add(backups.check());
         boolean ready = checks.stream().noneMatch(c -> c.state() == State.FAIL);
-        return new Status(ready, docker(), stockfish.engineName(), checks, models);
+        return new Status(ready, docker(), install.kind().key(), stockfish.engineName(), checks, models);
     }
 
     // ── checks ──────────────────────────────────────────────────────────────
@@ -113,7 +120,8 @@ public class SetupStatusService {
             return new Check("database", "Database", State.OK, "PostgreSQL reachable", null);
         } catch (Exception e) {
             return new Check("database", "Database", State.FAIL, "PostgreSQL not reachable: " + e.getMessage(),
-                    docker() ? "docker compose -f docker/compose.yaml up -d postgres" : "docker compose up -d");
+                    desktop() ? "Close Praxis and open it again. If this stays, the details are in the logs folder"
+                            : docker() ? "docker compose -f docker/compose.yaml up -d postgres" : "docker compose up -d");
         }
     }
 
@@ -122,6 +130,12 @@ public class SetupStatusService {
         if (stockfish.isAvailable()) {
             String name = stockfish.engineName();
             return new Check("stockfish", "Stockfish", State.OK, name != null ? name : "running", null);
+        }
+        if (desktop()) {
+            // The engine ships inside the desktop app: when it does not start, the install is damaged.
+            return new Check("stockfish", "Stockfish", State.FAIL,
+                    path == null || path.isBlank() ? "No engine configured" : "The engine did not start",
+                    "Install Praxis Chess again: the engine comes with it, and your games are kept");
         }
         if (path == null || path.isBlank()) {
             return new Check("stockfish", "Stockfish", State.FAIL, "No engine configured",
@@ -194,6 +208,7 @@ public class SetupStatusService {
         if (installed == null) {
             return new Check("ollama", "AI models", State.WARN, error,
                     docker() ? "docker compose -f docker/compose.yaml up -d ollama"
+                             : desktop() ? "Install Ollama from ollama.com and start it; Praxis finds it by itself"
                              : "Install Ollama from ollama.com and start it");
         }
         if (missing == 0) {
@@ -284,6 +299,7 @@ public class SetupStatusService {
     }
 
     private Check voice() {
+        if (desktop()) return new Check("voice", "Prax's voice", State.SKIP, "Not in the desktop app yet", null);
         if (!props.ttsEnabled()) return new Check("voice", "Prax's voice", State.SKIP, "Off", null);
         if (tts.isHealthy()) return new Check("voice", "Prax's voice", State.OK, "Voice service reachable", null);
         return new Check("voice", "Prax's voice", State.WARN, "Voice service not reachable at " + props.ttsBaseUrl(),
@@ -292,6 +308,7 @@ public class SetupStatusService {
     }
 
     private Check web() {
+        if (desktop()) return new Check("web", "Web research", State.SKIP, "Not in the desktop app yet", null);
         if (!props.webEnabled()) return new Check("web", "Web research", State.SKIP, "Off", null);
         if (!"searxng".equals(props.webProvider())) {
             return new Check("web", "Web research", State.OK, "Provider: " + props.webProvider(), null);

@@ -132,6 +132,19 @@ test.describe('Settings', () => {
     await expect(card.getByRole('note')).toHaveCount(0)
   })
 
+  test('AI models: the desktop app points to no README and no config file', async ({ page, api }) => {
+    api.json('/api/setup/status', { ...data.setupReady, install: 'desktop' })
+    api.json('/api/settings/ai', {
+      ...data.aiLocal,
+      features: data.aiLocal.features.map(f => f.feature === 'commentary' ? { ...f, model: null } : f),
+    })
+    await page.goto('/settings')
+    const card = page.getByRole('region', { name: 'AI models' })
+    await expect(card).toContainText('Checked commentary is off: its model is not set up on this computer.')
+    await expect(card).not.toContainText('application.yml')
+    await expect(card).not.toContainText('README')
+  })
+
   test('AI models: a cloud feature names its provider and warns what leaves the laptop', async ({ page, api }) => {
     api.json('/api/settings/ai', data.aiCloud)
     await page.goto('/settings')

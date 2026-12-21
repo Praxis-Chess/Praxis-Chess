@@ -3,6 +3,7 @@ package com.praxis.service.setup;
 import com.praxis.ai.Feature;
 import com.praxis.ai.ModelRouter;
 import com.praxis.config.AppProperties;
+import com.praxis.config.Install;
 import com.praxis.dto.SetupDto.Check;
 import com.praxis.dto.SetupDto.State;
 import com.praxis.dto.SetupDto.Status;
@@ -34,6 +35,10 @@ class SetupStatusServiceTest {
             "http://127.0.0.1:1", "qwen2.5:7b", "qwen2.5:7b", "qwen2.5:7b", "qwen3:4b-instruct", "praxis-grid-2b-r3");
 
     private SetupStatusService service(boolean dbUp, boolean engineUp, String username) throws SQLException {
+        return service(dbUp, engineUp, username, Install.Kind.DEV);
+    }
+
+    private SetupStatusService service(boolean dbUp, boolean engineUp, String username, Install.Kind kind) throws SQLException {
         AppProperties props = new AppProperties(OLLAMA, new AppProperties.ChessCom(username),
                 new AppProperties.Stockfish("/usr/local/bin/stockfish"),
                 new AppProperties.Tts(null, false), null, null);
@@ -66,7 +71,7 @@ class SetupStatusServiceTest {
         when(settings.active(org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new SettingsService.Active(v0, v0.toProfile()));
 
-        return new SetupStatusService(ds, props, engine, player, router, mock(TtsClient.class), backups, settings);
+        return new SetupStatusService(ds, props, engine, player, router, mock(TtsClient.class), backups, settings, new Install(kind));
     }
 
     private static Check check(Status s, String key) {
@@ -127,5 +132,33 @@ class SetupStatusServiceTest {
         assertThat(SetupStatusService.normalise("praxis-grid-2b-r3")).isEqualTo("praxis-grid-2b-r3:latest");
         assertThat(SetupStatusService.normalise("qwen2.5:7b")).isEqualTo("qwen2.5:7b");
         assertThat(SetupStatusService.normalise(" Qwen3:4B-Instruct ")).isEqualTo("qwen3:4b-instruct");
+    }
+
+    /** The desktop app has no terminal and no application.yml: every fix is something a player can do. */
+    @Test
+    void theDesktopAppGivesNoCommandsAndNoConfigFiles() throws Exception {
+        Status s = service(false, false, "magnus", Install.Kind.DESKTOP).status();
+        assertThat(s.install()).isEqualTo("desktop");
+        assertThat(s.docker()).isFalse();
+        assertThat(check(s, "stockfish").fix()).startsWith("Install Praxis Chess again");
+        assertThat(check(s, "database").fix()).startsWith("Close Praxis and open it again");
+        // Backups are mocked here, with Docker wording; BackupServiceTest covers their desktop text.
+        assertThat(s.checks()).filteredOn(c -> !c.key().equals("backups")).allSatisfy(c -> assertThat(String.valueOf(c.fix()))
+                .doesNotContain("docker", "application.yml", "README", "cd "));
+    }
+
+    @Test
+    void voiceAndWebResearchAreNotInTheDesktopAppYet() throws Exception {
+        Status s = service(true, true, "magnus", Install.Kind.DESKTOP).status();
+        assertThat(check(s, "voice").state()).isEqualTo(State.SKIP);
+        assertThat(check(s, "voice").detail()).isEqualTo("Not in the desktop app yet");
+        assertThat(check(s, "web").detail()).isEqualTo("Not in the desktop app yet");
+    }
+
+    @Test
+    void aDeveloperInstallKeepsItsCommands() throws Exception {
+        Status s = service(false, true, "magnus").status();
+        assertThat(s.install()).isEqualTo("dev");
+        assertThat(check(s, "database").fix()).isEqualTo("docker compose up -d");
     }
 }

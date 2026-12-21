@@ -59,6 +59,52 @@ function Invoke-Tool($exe, [string]$arguments, $cwd, [IO.Stream]$stdin = $null) 
   return @{ code = $p.ExitCode; out = $out.Result.Trim(); err = $err.Result.Trim() }
 }
 
+function New-Secret {
+  $bytes = New-Object byte[] 24
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  return ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+}
+
+# Starts the app the way the window will, and waits until it answers.
+function Start-App {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  # From app\, with the class cache the build made there; -Xlog shows whether it was used.
+  $cdsLog = Join-Path $data "logs\class-cache.log"
+  $p = Start-Process (Join-Path $program "runtime\bin\java.exe") `
+    "-XX:MaxRAMPercentage=25 -XX:SharedArchiveFile=praxis.jsa -Xlog:cds=info:file=`"$cdsLog`" -jar praxis-chess.jar" `
+    -WorkingDirectory (Join-Path $program "app") -WindowStyle Hidden -PassThru
+  $null = $p.Handle
+  $up = $false
+  while (-not $up -and -not $p.HasExited -and $watch.Elapsed.TotalSeconds -lt 120) {
+    Start-Sleep -Milliseconds 250
+    try { $up = (Invoke-RestMethod "$url/actuator/health" -TimeoutSec 3).status -eq "UP" } catch { }
+  }
+  $cached = (Test-Path $cdsLog) -and (Select-String -Path $cdsLog -Pattern "Mapped dynamic region" -Quiet)
+  return @{ process = $p; up = $up; seconds = $watch.Elapsed.TotalSeconds; cached = $cached }
+}
+
+# The window's "Stop and close": the app stops itself, then the process ends with code 0.
+function Stop-App($p) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  try { $null = Invoke-RestMethod "$url/api/desktop/shutdown" -Method Post -Headers $auth -TimeoutSec 5 } catch { }
+  $done = $p.WaitForExit(30000)
+  $code = if ($done) { $p.ExitCode } else { "none" }
+  return @{ ok = ($done -and $p.ExitCode -eq 0); seconds = $watch.Elapsed.TotalSeconds; code = $code }
+}
+
+# HTTP status of a request, by curl, which can set any header (Host included).
+function Get-Status([string]$u, [string]$method = "GET", [string[]]$extra = @()) {
+  $code = & curl.exe -s -o NUL -w "%{http_code}" -X $method @extra $u
+  return [int]$code
+}
+
+function Show-AppErrors {
+  $log = Join-Path $data "logs\praxis.log"
+  if (Test-Path $log) {
+    Select-String -Path $log -Pattern "ERROR|Caused by|Exception" | Select-Object -Last 8 | ForEach-Object { "        " + $_.Line }
+  }
+}
+
 function Test-PortFree([int]$port) {
   return -not (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
 }
@@ -83,9 +129,7 @@ function Invoke-Case([string]$label, [string]$folder) {
   $saved = @{}
   try {
     # -- database ------------------------------------------------------------------
-    $bytes = New-Object byte[] 24
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $password = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+    $password = New-Secret
     [IO.File]::WriteAllText((Join-Path $data "secret"), $password)
     $r = Invoke-Tool (Join-Path $bin "initdb.exe") ("-D postgres -U praxis_chess_user --pwfile secret -A scram-sha-256 " +
       "-E UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8") $data
@@ -133,48 +177,26 @@ function Invoke-Case([string]$label, [string]$folder) {
     }
 
     # -- the app -------------------------------------------------------------------
-    # The Docker settings, with the few that differ on a PC laid over them. Phase 2 gives the desktop its own file.
-    Copy-Item (Join-Path $root "docker\app\application.yml") (Join-Path $data "config\application.yml")
-    [IO.File]::WriteAllText((Join-Path $data "config\application-desktop.yml"), @"
-server:
-  address: 127.0.0.1
-  port: $AppPort
-spring:
-  datasource:
-    url: jdbc:postgresql://127.0.0.1:$DbPort/praxis_chess?ApplicationName=praxis-chess
-praxis-chess:
-  stockfish:
-    path: `${PRAXIS_ENGINE}
-  backup:
-    dir: `${PRAXIS_BACKUPS}
-    requests-dir: ""
-logging:
-  file:
-    name: logs/praxis.log
-"@)
+    # The desktop app's own settings; everything that differs per computer comes from the environment.
+    Copy-Item (Join-Path $desktop "app\application.yml") (Join-Path $data "config\application.yml")
+    $token = New-Secret
+    $instance = New-Secret
     $vars = @{
-      SPRING_PROFILES_ACTIVE = "desktop"; POSTGRES_PASSWORD = $password; PRAXIS_OLLAMA_URL = "http://127.0.0.1:1"
+      PRAXIS_PORT = "$AppPort"; PRAXIS_DB_PORT = "$DbPort"; POSTGRES_PASSWORD = $password
+      PRAXIS_TOKEN = $token; PRAXIS_INSTANCE = $instance; PRAXIS_OLLAMA_URL = "http://127.0.0.1:1"
       PRAXIS_ENGINE = (Join-Path $program "engine\stockfish.exe"); PRAXIS_BACKUPS = (Join-Path $data "backups")
-      JAVA_HOME = ""; PRAXIS_SETUP_DIR = ""; CHESS_COM_USERNAME = $script:player
+      JAVA_HOME = ""; PRAXIS_SETUP_DIR = ""; SPRING_PROFILES_ACTIVE = ""; CHESS_COM_USERNAME = $script:player
+      SPRING_CONFIG_LOCATION = "file:" + (Join-Path $data "config\application.yml"); PRAXIS_LOGS = (Join-Path $data "logs")
     }
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); Set-Item "env:$k" $vars[$k] }
-
-    $watch.Restart()
-    $jar = Join-Path $program "app\praxis-chess.jar"
-    $java = Start-Process (Join-Path $program "runtime\bin\java.exe") "-XX:MaxRAMPercentage=25 -jar `"$jar`"" -WorkingDirectory $data -WindowStyle Hidden -PassThru
-    $null = $java.Handle
     $url = "http://127.0.0.1:$AppPort"
-    $up = $false
-    while (-not $up -and -not $java.HasExited -and $watch.Elapsed.TotalSeconds -lt 120) {
-      Start-Sleep -Milliseconds 400
-      try { $up = (Invoke-RestMethod "$url/actuator/health" -TimeoutSec 3).status -eq "UP" } catch { }
-    }
-    Report "app started" $up ("{0:n1} s" -f $watch.Elapsed.TotalSeconds)
-    if (-not $up) {
-      $log = Join-Path $data "logs\praxis.log"
-      if (Test-Path $log) { Select-String -Path $log -Pattern "ERROR|Caused by|Exception" | Select-Object -Last 8 | ForEach-Object { "        " + $_.Line } }
-      return
-    }
+    $auth = @{ "X-Praxis-Token" = $token }
+
+    $first = Start-App
+    $java = $first.process
+    Report "app started (first time)" $first.up ("{0:n1} s" -f $first.seconds)
+    Report "class cache used" $first.cached "made at build time, shipped in app\"
+    if (-not $first.up) { Show-AppErrors; return }
 
     $s = Invoke-RestMethod "$url/api/setup/status"
     foreach ($key in "database", "stockfish") {
@@ -192,12 +214,30 @@ logging:
 
     $open = Get-NetTCPConnection -State Listen -LocalPort $AppPort, $DbPort | Where-Object { $_.LocalAddress -notin "127.0.0.1", "::1" }
     Report "closed to the network" (-not $open) "127.0.0.1 only"
-    $mem = { param($ids) [math]::Round((Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }
-    Write-Host ("        memory: app {0} MB" -f (& $mem $java.Id))
+
+    # -- what the window will use ----------------------------------------------------
+    $hello = Invoke-RestMethod "$url/api/desktop/hello" -Headers $auth
+    Report "window finds its own app" ($hello.instance -eq $instance -and $hello.app -eq "praxis-chess") "version $($hello.version)"
+    Report "refused without the token" ((Get-Status "$url/api/desktop/hello") -eq 403)
+    $busy = Invoke-RestMethod "$url/api/desktop/busy" -Headers $auth
+    Report "says when nothing is running" ($busy.busy -eq $false)
+    Report "refused: post from another site" ((Get-Status "$url/api/analysis/stop" "POST" @("-H", "Origin: https://evil.example")) -eq 403)
+    Report "refused: another host name" ((Get-Status "$url/api/setup/status" "GET" @("-H", "Host: evil.example:$AppPort")) -eq 403)
+    Report "allowed: the app's own post" ((Get-Status "$url/api/analysis/stop" "POST" @("-H", "Origin: $url")) -eq 200)
+    Write-Host ("        memory: app {0} MB" -f [math]::Round((Get-Process -Id $java.Id).WorkingSet64 / 1MB))
 
     if ($Open) { Start-Process $url; Read-Host "`n  Praxis is open in your browser. Press Enter here to stop it" | Out-Null }
+
+    $stop = Stop-App $java
+    Report "orderly stop" $stop.ok ("{0:n1} s, exit code {1}" -f $stop.seconds, $stop.code)
+
+    # The second start uses the class archive the first one wrote (cache\praxis.jsa).
+    $second = Start-App
+    $java = $second.process
+    Report "app started (second time)" $second.up ("{0:n1} s" -f $second.seconds)
+    if ($second.up) { $null = Stop-App $java }
   } finally {
-    # Phase 2 adds an orderly stop for the app; here it is simply ended, which the database survives.
+    # Only after a failure: the orderly stop above has ended the app already.
     if ($java -and -not $java.HasExited) { & taskkill.exe /PID $java.Id /T /F | Out-Null; $java.WaitForExit(10000) | Out-Null }
     if ($started) {
       $code = Invoke-Hidden (Join-Path $bin "pg_ctl.exe") "stop -D postgres -m fast -w -t 60" $data
@@ -211,7 +251,7 @@ logging:
   Report "nothing left running" (-not $left) ($left.ProcessName -join ", ")
 }
 
-foreach ($need in "runtimes\pgsql\bin\postgres.exe", "runtimes\engine\stockfish.exe", "runtimes\runtime\bin\java.exe", "app\praxis-chess.jar") {
+foreach ($need in "runtimes\pgsql\bin\postgres.exe", "runtimes\engine\stockfish.exe", "runtimes\runtime\bin\java.exe", "app\praxis-chess.jar", "app\praxis.jsa") {
   if (-not (Test-Path (Join-Path $build $need))) { throw "Missing desktop\build\$need. Run fetch-runtimes.ps1, then build-jar.ps1." }
 }
 foreach ($p in $AppPort, $DbPort) { if (-not (Test-PortFree $p)) { throw "Port $p is in use. Close what uses it and try again." } }

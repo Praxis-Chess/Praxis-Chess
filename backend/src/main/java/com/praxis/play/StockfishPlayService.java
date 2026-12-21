@@ -62,7 +62,8 @@ public class StockfishPlayService {
             waitFor("uciok");
             // Deliberately small: this instance shares a machine with the
             // analysis engine, and latency matters more than depth here.
-            send("setoption name Threads value 2");
+            send("setoption name Threads value "
+                    + com.praxis.service.analysis.StockfishService.threadsFor(Runtime.getRuntime().availableProcessors(), 2));
             send("setoption name Hash value 64");
             send("isready");
             waitFor("readyok");

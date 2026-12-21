@@ -100,7 +100,7 @@ function ChecklistBody({ s, hideSkipped, readyFolded, modelsFolded }: {
   return (
     <>
       <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {shown.map(c => <CheckRow key={c.key} c={c} />)}
+        {shown.map(c => <CheckRow key={c.key} c={c} plain={s.install === 'desktop'} />)}
       </ul>
       {ready.length > 0 && (
         <button type="button" data-disclose aria-expanded={showReady} onClick={() => setShowReady(!showReady)}
@@ -132,7 +132,8 @@ function ChecklistBody({ s, hideSkipped, readyFolded, modelsFolded }: {
   )
 }
 
-function CheckRow({ c }: { c: SetupCheck }) {
+/** @param plain the desktop app: a fix is a sentence to follow, not a command to copy into a terminal */
+function CheckRow({ c, plain }: { c: SetupCheck; plain?: boolean }) {
   const mark = MARK[c.state]
   return (
     <li style={{ display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr)', gap: 8, fontSize: '0.82rem' }}>
@@ -144,6 +145,7 @@ function CheckRow({ c }: { c: SetupCheck }) {
           <div style={{ ...muted, marginTop: 2, overflowWrap: 'anywhere' }}>
             {c.key === 'username'
               ? <GoLink to="/settings#player">Enter it in Settings</GoLink>
+              : plain ? <span>{c.fix}</span>
               : (
                 // The command and a way to copy it, side by side (opening a terminal is not something a page can do).
                 <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>

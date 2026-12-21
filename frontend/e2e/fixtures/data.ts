@@ -1007,6 +1007,33 @@ export const backups: BackupOverview = {
 }
 backups.latest = backups.snapshots[0]
 
+/** The desktop app: the engine did not start, and every fix is a sentence (no terminal there). */
+export const setupDesktop: SetupStatus = {
+  ...setupReady,
+  ready: false,
+  install: 'desktop',
+  checks: setupReady.checks.map(c =>
+    c.key === 'stockfish' ? { ...c, state: 'FAIL', detail: 'The engine did not start',
+      fix: 'Install Praxis Chess again: the engine comes with it, and your games are kept' }
+    : c.key === 'voice' || c.key === 'web' ? { ...c, state: 'SKIP', detail: 'Not in the desktop app yet' }
+    : c.key === 'backups' ? { ...c, state: 'SKIP', detail: 'Not in the desktop app yet' }
+    : c),
+}
+
+/** The desktop app before it takes backups itself (desktop plan, Phase 4). */
+export const backupsDesktop: BackupOverview = {
+  ...backups,
+  install: 'desktop',
+  configured: false,
+  service_running: false,
+  dir: null,
+  count: 0,
+  total_bytes: 0,
+  latest: null,
+  last_verification: null,
+  snapshots: [],
+}
+
 /** The dev stack started without the backup service. */
 export const backupsNotRunning: BackupOverview = {
   ...backups,

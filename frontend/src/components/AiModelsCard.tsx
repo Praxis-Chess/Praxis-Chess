@@ -11,8 +11,11 @@ const muted: React.CSSProperties = { color: 'var(--text-secondary)', fontSize: '
  */
 export function AiModelsCard() {
   const { data: ai } = useQuery({ queryKey: ['settings-ai'], queryFn: api.settings.ai })
-  const [help, helpPanel] = useHelp('AI models',
-    'Ollama on this machine by default. A cloud provider is set in application.yml under praxis-chess.ai, per feature.')
+  const { data: setup } = useQuery({ queryKey: ['setup-status'], queryFn: api.setup.status })
+  const desktop = setup?.install === 'desktop'
+  const [help, helpPanel] = useHelp('AI models', desktop
+    ? 'Ollama on this computer. A cloud provider cannot be chosen in the desktop app yet.'
+    : 'Ollama on this machine by default. A cloud provider is set in application.yml under praxis-chess.ai, per feature.')
   if (!ai) return null
 
   const cloudFeatures = ai.features.filter(f => f.cloud)
@@ -47,7 +50,10 @@ export function AiModelsCard() {
         ))}
       </div>
 
-      {commentaryOff && (
+      {commentaryOff && desktop && (
+        <p style={{ ...muted, marginTop: 12 }}>Checked commentary is off: its model is not set up on this computer.</p>
+      )}
+      {commentaryOff && !desktop && (
         <p style={{ ...muted, marginTop: 12 }}>
           Checked commentary is off. The trained model is on{' '}
           <a href="https://huggingface.co/praxis-chess/praxis-chess-reasoner-qwen3.5-2b-GGUF"

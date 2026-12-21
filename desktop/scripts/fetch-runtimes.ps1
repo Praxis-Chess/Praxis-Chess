@@ -100,9 +100,10 @@ Write-Host "Java: a runtime with only the modules Praxis needs"
 Expand-Some $jdkZip $jdk { param($n) return $n.Substring($n.IndexOf("/") + 1) }
 $runtime = Join-Path $out "runtime"
 $modules = "java.se,jdk.unsupported,jdk.crypto.ec,jdk.crypto.mscapi,jdk.localedata,jdk.zipfs,jdk.management"
-& (Join-Path $jdk "bin\jlink.exe") --add-modules $modules --strip-debug --no-header-files --no-man-pages --compress zip-6 --output $runtime
+& (Join-Path $jdk "bin\jlink.exe") --add-modules $modules --strip-debug --no-header-files --no-man-pages --compress zip-6 --generate-cds-archive --output $runtime
 if ($LASTEXITCODE) { throw "jlink failed ($LASTEXITCODE)" }
 
+# --generate-cds-archive: the base class archive the app's own class cache builds on (faster starts).
 # A clean Windows has no Visual C++ runtime; PostgreSQL needs it, and Java ships it.
 foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") {
   $from = Join-Path $runtime "bin\$dll"

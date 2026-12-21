@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check-config.py — keep docker/app/application.yml in step with the example.
+"""check-config.py — keep the Docker and desktop configs in step with the example.
 
     python docker/check-config.py
 
@@ -18,6 +18,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCKER = os.path.join(ROOT, "docker", "app", "application.yml")
+DESKTOP = os.path.join(ROOT, "desktop", "app", "application.yml")
 EXAMPLE = os.path.join(ROOT, "backend", "src", "main", "resources", "application.example.yml")
 
 # Keys the Docker config may set although the example does not show them:
@@ -26,6 +27,26 @@ DOCKER_ONLY = {
     "management.tracing.enabled",
     "praxis-chess.practice.timezone",
     "praxis-chess.practice",
+}
+
+# Keys only the desktop app sets: how it was installed, its window's launch
+# token, a local-only address, an orderly stop and log files that roll over.
+DESKTOP_ONLY = DOCKER_ONLY | {
+    "praxis-chess.install",
+    "praxis-chess.desktop",
+    "praxis-chess.desktop.token",
+    "praxis-chess.desktop.instance",
+    "server.address",
+    "server.shutdown",
+    "spring.lifecycle",
+    "spring.lifecycle.timeout-per-shutdown-phase",
+    "logging.file",
+    "logging.file.name",
+    "logging.logback",
+    "logging.logback.rollingpolicy",
+    "logging.logback.rollingpolicy.max-file-size",
+    "logging.logback.rollingpolicy.max-history",
+    "logging.logback.rollingpolicy.total-size-cap",
 }
 
 KEY = re.compile(r"^(\s*)([A-Za-z0-9_\-\"\[\]./]+):(\s|$)")
@@ -57,16 +78,21 @@ def keys(path: str) -> set[str]:
 
 
 def main() -> int:
-    docker, example = keys(DOCKER), keys(EXAMPLE)
-    missing = sorted(k for k in docker - example if k not in DOCKER_ONLY)
-    if missing:
-        print("docker/app/application.yml has keys the example does not:")
-        for k in missing:
-            print("  -", k)
-        print("Rename them to match the example, or add them to DOCKER_ONLY with a reason.")
-        return 1
-    print(f"ok: {len(docker)} keys in the Docker config, all known to the example")
-    return 0
+    example = keys(EXAMPLE)
+    failed = 0
+    for name, path, allowed in (("docker/app/application.yml", DOCKER, DOCKER_ONLY),
+                                ("desktop/app/application.yml", DESKTOP, DESKTOP_ONLY)):
+        found = keys(path)
+        missing = sorted(k for k in found - example if k not in allowed)
+        if missing:
+            print(f"{name} has keys the example does not:")
+            for k in missing:
+                print("  -", k)
+            print("Rename them to match the example, or list them as allowed with a reason.")
+            failed = 1
+        else:
+            print(f"ok: {len(found)} keys in {name}, all known to the example")
+    return failed
 
 
 if __name__ == "__main__":

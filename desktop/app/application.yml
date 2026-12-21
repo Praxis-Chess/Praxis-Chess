@@ -1,0 +1,124 @@
+# Praxis Chess: configuration of the Windows desktop app.
+#
+# Shipped with the app; holds no secrets. The window that starts Praxis sets
+# every value that differs per computer in environment variables:
+#   PRAXIS_PORT, PRAXIS_DB_PORT, POSTGRES_PASSWORD   ports and the generated database password
+#   PRAXIS_ENGINE, PRAXIS_BACKUPS                    the bundled Stockfish, the backups folder
+#   PRAXIS_OLLAMA_URL                                Ollama, when it is not the usual one
+#   PRAXIS_TOKEN, PRAXIS_INSTANCE                    the window's launch token and id
+#   PRAXIS_LOGS                                      the logs folder, in the data folder
+# The app runs from its own folder (app\), so the class cache shipped there is used.
+#
+# Kept in step with backend/src/main/resources/application.example.yml:
+# docker/check-config.py fails if a key here is missing there.
+
+spring:
+  application:
+    name: praxis-chess
+
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${PRAXIS_DB_PORT:5436}/praxis_chess?ApplicationName=praxis-chess
+    username: praxis_chess_user
+    password: ${POSTGRES_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: praxis-chess-hikari
+      maximum-pool-size: 5
+      minimum-idle: 2
+      connection-timeout: 30000
+      validation-timeout: 5000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      keepalive-time: 300000
+      auto-commit: true
+      connection-test-query: SELECT 1
+      initialization-fail-timeout: -1
+      data-source-properties:
+        reWriteBatchedInserts: true
+        tcpKeepAlive: true
+        prepareThreshold: 0
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        jdbc:
+          time-zone: UTC
+          batch_size: 500
+        order_inserts: true
+        order_updates: true
+        batch_versioned_data: true
+        cache:
+          use_second_level_cache: false
+          use_query_cache: false
+
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    time-zone: UTC
+
+  # Requests in flight finish before the app stops (the window's "Stop and close").
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  # This computer only: Praxis has no login.
+  address: 127.0.0.1
+  port: ${PRAXIS_PORT:8096}
+  shutdown: graceful
+
+praxis-chess:
+  install: desktop
+  desktop:
+    token: ${PRAXIS_TOKEN:}
+    instance: ${PRAXIS_INSTANCE:}
+  ollama:
+    base-url: ${PRAXIS_OLLAMA_URL:http://127.0.0.1:11434}
+    model: qwen3:4b-instruct
+    move-model: qwen3:4b-instruct
+    report-model: qwen3:4b-instruct
+    reasoning-model: qwen3:4b-instruct
+    commentary-model: praxis-grid-2b-r3
+  chess-com:
+    # Normally entered in Settings. This is only the fallback.
+    username: ${CHESS_COM_USERNAME:}
+  tts:
+    # Not in the desktop app yet.
+    enabled: false
+  stockfish:
+    path: ${PRAXIS_ENGINE:}
+  backup:
+    dir: ${PRAXIS_BACKUPS:}
+    requests-dir: ""
+  reports:
+    prose: false
+  practice:
+    # Empty means the time zone of this computer.
+    timezone: ""
+  web:
+    # Not in the desktop app yet.
+    enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  tracing:
+    enabled: false
+
+logging:
+  file:
+    name: ${PRAXIS_LOGS:logs}/praxis.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 7
+      total-size-cap: 100MB
+  level:
+    com.praxis: INFO

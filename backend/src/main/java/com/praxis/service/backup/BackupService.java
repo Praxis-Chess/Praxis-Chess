@@ -3,6 +3,7 @@ package com.praxis.service.backup;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.praxis.config.BackupProperties;
+import com.praxis.config.Install;
 import com.praxis.dto.BackupDto.Commands;
 import com.praxis.dto.BackupDto.Overview;
 import com.praxis.dto.BackupDto.Result;
@@ -49,17 +50,24 @@ public class BackupService {
     private final Path dir;
     private final Path requests;
     private final boolean docker;
+    private final Install.Kind kind;
     private final ObjectMapper json = new ObjectMapper();
 
     private volatile Index cached;
 
     // Two constructors (the other is for tests), so Spring must be told which.
     @Autowired
-    public BackupService(BackupProperties props) {
-        this(resolveDir(props), props, System.getenv("PRAXIS_SETUP_DIR") != null);
+    public BackupService(BackupProperties props, Install install) {
+        this(resolveDir(props), props, install.kind());
     }
 
     BackupService(Path dir, BackupProperties props, boolean docker) {
+        this(dir, props, docker ? Install.Kind.DOCKER : Install.Kind.DEV);
+    }
+
+    BackupService(Path dir, BackupProperties props, Install.Kind kind) {
+        this.kind = kind;
+        boolean docker = kind == Install.Kind.DOCKER;
         this.dir = dir;
         String r = props == null ? null : props.requestsDir();
         this.requests = r != null && !r.isBlank() ? Path.of(r) : dir == null ? null : dir.resolve(".requests");
@@ -86,7 +94,7 @@ public class BackupService {
         Instant lastCheck = epoch(status, "last_check_epoch");
         Verification lastVerification = idx.verifications.isEmpty() ? null : idx.verifications.getLast();
         List<Snapshot> newestFirst = idx.snapshots.reversed();
-        return new Overview(dir != null, serviceRunning(status), docker, dir == null ? null : dir.toString(),
+        return new Overview(dir != null, serviceRunning(status), docker, kind.key(), dir == null ? null : dir.toString(),
                 lastCheck, text(status, "last_check_result"), text(status, "last_error"),
                 newestFirst.size(), idx.snapshots.stream().mapToLong(Snapshot::bytes).sum(),
                 newestFirst.isEmpty() ? null : newestFirst.getFirst(), lastVerification, newestFirst, commands());
@@ -94,6 +102,10 @@ public class BackupService {
 
     /** The "Backups" row of the Setup checklist. Never FAIL: the app works without backups. */
     public Check check() {
+        if (kind == Install.Kind.DESKTOP) {
+            // Backups in the desktop app are built in Java (desktop plan, Phase 4); until then, say so plainly.
+            return new Check("backups", "Backups", State.SKIP, "Not in the desktop app yet", null);
+        }
         String start = docker ? "docker compose -f docker/compose.yaml up -d backup" : "docker compose up -d backup";
         if (dir == null) {
             return new Check("backups", "Backups", State.WARN, "Backup folder unknown",
@@ -239,6 +251,7 @@ public class BackupService {
      */
     public Result snapshot(String reason, Duration timeout) {
         if (!reason.matches("[a-z-]+")) throw new IllegalArgumentException("bad reason: " + reason);
+        if (kind == Install.Kind.DESKTOP) return failed("Backups are not in the desktop app yet.");
         if (requests == null) return failed("The backup folder is unknown. Set praxis-chess.backup.dir.");
         if (!serviceRunning(status())) {
             return failed("The backup service is not running. Start it: "

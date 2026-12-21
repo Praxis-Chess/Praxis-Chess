@@ -49,7 +49,7 @@ public class StockfishService {
             while ((line = reader.readLine()) != null && !line.contains("uciok")) {
                 if (line.startsWith("id name ")) engineName = line.substring("id name ".length()).trim();
             }
-            send("setoption name Threads value 6");
+            send("setoption name Threads value " + analysisThreads());
             send("setoption name Hash value 256");
             send("isready");
             waitFor("readyok");
@@ -58,6 +58,20 @@ public class StockfishService {
             log.warn("Stockfish failed to start ({}): {} — using material fallback", path, e.getMessage());
             process = null;
         }
+    }
+
+    /**
+     * Six threads where the computer has them, but always one core left for
+     * everything else: on a four-core laptop six threads made the whole machine
+     * crawl while a library was analysed.
+     */
+    public static int analysisThreads() {
+        return threadsFor(Runtime.getRuntime().availableProcessors(), 6);
+    }
+
+    /** {@code cores - 1}, between 1 and {@code max}. */
+    public static int threadsFor(int cores, int max) {
+        return Math.max(1, Math.min(max, cores - 1));
     }
 
     @PreDestroy
@@ -273,7 +287,7 @@ public class StockfishService {
         ensureAlive();
         if (!isAvailable()) return;
         try {
-            send("setoption name Threads value " + (deterministic ? 1 : 6));
+            send("setoption name Threads value " + (deterministic ? 1 : analysisThreads()));
             send("ucinewgame");
             send("isready");
             waitFor("readyok");
