@@ -8,5 +8,8 @@ Work in progress: the parts that turn Praxis into an installable Windows app.
 | `scripts/fetch-runtimes.ps1` | Downloads and trims them into `build/runtimes` (`-List` shows sizes first) |
 | `scripts/build-jar.ps1` | Builds the app from the last commit, so local configuration cannot get in |
 | `scripts/poc.ps1` | Runs Praxis from those parts alone and checks it |
+| `shell/` | The window (Tauri 2, Rust): starts and stops PostgreSQL and Java, loading and error screens, tray, close dialog |
+| `scripts/stage.ps1` | Builds the window and puts the program folder together in `build/stage`, as the installer will |
+| `scripts/check-window.ps1` | Starts the staged app with test data and checks start, second start, `--quit`, a crash and odd folder names |
 
-`build/` is never committed. The scripts need Node.js and Git.
+`build/` and `shell/target/` are never committed. The scripts need Node.js and Git; the window needs Rust.
