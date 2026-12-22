@@ -191,7 +191,11 @@ fn command(p: &Paths, exe: &Path) -> Command {
     for key in [
         "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "OS", "NUMBER_OF_PROCESSORS",
         "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "COMPUTERNAME", "USERNAME", "USERDOMAIN", "LOCALAPPDATA",
-        "APPDATA", "ProgramData", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+        "APPDATA", "ProgramData", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "ProgramFiles",
+        // where the player's own Ollama keeps its models, if they moved them
+        "OLLAMA_MODELS",
+        // for scripts/check-ai.ps1: pretend this PC has no Ollama
+        "PRAXIS_OLLAMA_SHARED", "PRAXIS_OLLAMA_INSTALLED",
     ] {
         if let Some(v) = std::env::var_os(key) {
             c.env(key, v);
@@ -379,6 +383,7 @@ pub fn start_java(p: &Paths, l: &Launch) -> io::Result<Child> {
         .env("PRAXIS_ENGINE", p.program.join(r"engine\stockfish.exe"))
         .env("PRAXIS_BACKUPS", p.data.join("backups"))
         .env("PRAXIS_PG_BIN", p.program.join("pgsql").join("bin"))
+        .env("PRAXIS_DATA", &p.data)
         .env("PRAXIS_LOGS", p.logs())
         .stdout(Stdio::null())
         .stderr(errors);

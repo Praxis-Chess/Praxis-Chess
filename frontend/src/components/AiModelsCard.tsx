@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useHelp } from './report/ReportParts'
+import { AiSetupCard } from './AiSetupCard'
 
 const muted: React.CSSProperties = { color: 'var(--text-secondary)', fontSize: '0.78rem', lineHeight: 1.5 }
 
@@ -50,9 +51,7 @@ export function AiModelsCard() {
         ))}
       </div>
 
-      {commentaryOff && desktop && (
-        <p style={{ ...muted, marginTop: 12 }}>Checked commentary is off: its model is not set up on this computer.</p>
-      )}
+      {desktop && <AiSetupCard place="settings" />}
       {commentaryOff && !desktop && (
         <p style={{ ...muted, marginTop: 12 }}>
           Checked commentary is off. The trained model is on{' '}

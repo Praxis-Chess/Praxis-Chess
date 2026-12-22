@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.praxis.ai.Feature;
 import com.praxis.ai.ModelRouter;
+import org.springframework.beans.factory.ObjectProvider;
 import com.praxis.config.AppProperties;
 import com.praxis.config.Install;
 import com.praxis.dto.SetupDto.Check;
@@ -68,6 +69,8 @@ public class SetupStatusService {
     private final BackupService backups;
     private final SettingsService settings;
     private final Install install;
+    /** The desktop app's AI setup ("Set up AI"); absent elsewhere. */
+    private final ObjectProvider<DesktopAiSetup> desktopAi;
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private final Path setupDir;
@@ -77,7 +80,7 @@ public class SetupStatusService {
 
     public SetupStatusService(DataSource dataSource, AppProperties props, StockfishService stockfish,
                               PlayerIdentity player, ModelRouter router, TtsClient tts, BackupService backups,
-                              SettingsService settings, Install install) {
+                              SettingsService settings, Install install, ObjectProvider<DesktopAiSetup> desktopAi) {
         this.dataSource = dataSource;
         this.props = props;
         this.stockfish = stockfish;
@@ -87,6 +90,7 @@ public class SetupStatusService {
         this.backups = backups;
         this.settings = settings;
         this.install = install;
+        this.desktopAi = desktopAi;
         String dir = System.getenv("PRAXIS_SETUP_DIR");
         this.setupDir = dir == null || dir.isBlank() ? null : Path.of(dir);
     }
@@ -205,6 +209,10 @@ public class SetupStatusService {
         if (wanted.isEmpty()) {
             return new Check("ollama", "AI models", State.SKIP, "Every AI feature uses the cloud provider", null);
         }
+        if (desktop()) {
+            Check d = desktopAiCheck(installed != null, missing, out);
+            if (d != null) return d;
+        }
         if (installed == null) {
             return new Check("ollama", "AI models", State.WARN, error,
                     docker() ? "docker compose -f docker/compose.yaml up -d ollama"
@@ -218,6 +226,28 @@ public class SetupStatusService {
         String fix = downloading ? null : docker() ? "docker compose -f docker/compose.yaml up models" : localFix(out);
         return new Check("ollama", "AI models", State.WARN,
                 downloading ? "Downloading " + missing + " model(s)" : missing + " model(s) not downloaded yet", fix);
+    }
+
+    /**
+     * The desktop app's AI row: no command to run, only the AI card's choices. Null
+     * when the usual wording fits (everything is there).
+     */
+    private Check desktopAiCheck(boolean reachable, int missing, List<Model> models) {
+        DesktopAiSetup ai = desktopAi.getIfAvailable();
+        if (ai == null) return null;
+        if (ai.working()) {
+            return new Check("ollama", "AI models", State.WARN, "Setting up AI on this PC", null);
+        }
+        if (reachable && missing == 0) return null;
+        if (ai.choice() == DesktopAiSetup.Choice.NEVER) {
+            return new Check("ollama", "AI models", State.SKIP, "Not on this PC", null);
+        }
+        boolean failed = models.stream().anyMatch(m -> m.state().equals("failed"));
+        String detail = failed ? "Setting up AI stopped before the end"
+                : !reachable ? "Not set up on this PC yet"
+                : missing + " model(s) not downloaded yet";
+        return new Check("ollama", "AI models", State.WARN, detail,
+                "Settings → AI models → Set up AI. Engine analysis, sync and drills work without it");
     }
 
     /** Outside Docker: the pull commands, and where the commentary model comes from (it is built, not pulled). */
@@ -234,7 +264,7 @@ public class SetupStatusService {
     }
 
     /** name → what it is for. Features routed to a cloud provider need no local model. */
-    private Map<String, String> wantedModels() {
+    public Map<String, String> wantedModels() {
         Map<String, String> m = new LinkedHashMap<>();
         Map<Feature, String> roles = Map.of(
                 Feature.EXPLANATIONS, "Move explanations",
@@ -269,6 +299,11 @@ public class SetupStatusService {
 
     private Map<String, JsonNode> downloadProgress() {
         Map<String, JsonNode> out = new HashMap<>();
+        DesktopAiSetup ai = desktopAi.getIfAvailable();
+        if (ai != null) {
+            ai.progress().forEach((name, m) -> out.put(name, json.valueToTree(m)));
+            return out;
+        }
         if (setupDir == null) return out;
         Path f = setupDir.resolve("models.json");
         try {

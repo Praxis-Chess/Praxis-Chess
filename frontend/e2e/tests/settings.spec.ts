@@ -140,7 +140,7 @@ test.describe('Settings', () => {
     })
     await page.goto('/settings')
     const card = page.getByRole('region', { name: 'AI models' })
-    await expect(card).toContainText('Checked commentary is off: its model is not set up on this computer.')
+    await expect(card.getByRole('region', { name: 'AI on this PC' }).getByRole('button', { name: 'Set up AI' })).toBeVisible()
     await expect(card).not.toContainText('application.yml')
     await expect(card).not.toContainText('README')
   })

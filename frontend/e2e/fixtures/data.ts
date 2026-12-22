@@ -12,7 +12,8 @@
  * committed.
  */
 import { Chess } from 'chess.js'
-import type { AiStatus,
+import type {
+  AiPlan, AiStatus,
   BackupOverview,
   PlayerView,
   SetupStatus,
@@ -1073,3 +1074,43 @@ export const scholarsReview: GameReview = (() => {
   return { game_id: WHY_GAME_ID, player_color: 'black', opening_eco: 'C20', opening_name: "King's Pawn Opening",
            result: 'loss', accuracy: 41.2, analysis_status: 'ANALYZED', moves, evals }
 })()
+
+/** Desktop app, a PC with no Ollama: Set up AI would download Ollama and both models. */
+export const aiNeeded: AiPlan = {
+  state: 'needed',
+  choice: 'ASK',
+  ollama: { source: 'NONE', running: false, version: null, too_old: false, error: null },
+  downloads: [
+    { name: 'Ollama', role: 'Runs the AI models on this computer', bytes: 1_808_745_969 },
+    { name: 'qwen3:4b-instruct', role: 'Pattern report, training plan, ask prax', bytes: 2_497_293_803 },
+    { name: 'praxis-grid-2b-r3', role: 'Checked commentary (trained for Praxis)', bytes: 1_274_396_192 },
+  ],
+  total_bytes: 5_580_435_964,
+  free_bytes: 210_000_000_000,
+  need_bytes: 12_000_000_000,
+  rows: [],
+  error: null,
+  removable: 0,
+}
+
+/** Downloading: Ollama done, the first model half-way. */
+export const aiWorking: AiPlan = {
+  ...aiNeeded,
+  state: 'working',
+  rows: [
+    { name: 'Ollama', role: 'Runs the AI models on this computer', state: 'present', completed: 1_808_745_969, total: 1_808_745_969, message: null },
+    { name: 'qwen3:4b-instruct', role: 'Pattern report, training plan, ask prax', state: 'downloading', completed: 1_250_000_000, total: 2_497_293_803, message: 'pulling' },
+    { name: 'praxis-grid-2b-r3', role: 'Checked commentary (trained for Praxis)', state: 'waiting', completed: 0, total: 1_274_396_192, message: null },
+  ],
+}
+
+/** Everything there, in Praxis's own copy of Ollama. */
+export const aiReadyPrivate: AiPlan = {
+  ...aiNeeded,
+  state: 'ready',
+  ollama: { source: 'PRIVATE', running: true, version: '0.40.25', too_old: false, error: null },
+  downloads: [],
+  total_bytes: 0,
+  rows: [],
+  removable: 5_900_000_000,
+}

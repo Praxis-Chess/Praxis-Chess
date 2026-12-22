@@ -11,6 +11,7 @@ Work in progress: the parts that turn Praxis into an installable Windows app.
 | `shell/` | The window (Tauri 2, Rust): starts and stops PostgreSQL and Java, loading and error screens, tray, close dialog |
 | `scripts/stage.ps1` | Builds the window and puts the program folder together in `build/stage`, as the installer will |
 | `scripts/check-backups.ps1` | Checks the desktop backups against a real PostgreSQL, and a snapshot both ways with Docker |
+| `scripts/check-ai.ps1` | Checks "Set up AI" for real: this PC's own Ollama, then a PC with none (downloads 5.6 GB into `build/`, deleted after) |
 | `scripts/check-window.ps1` | Starts the staged app with test data and checks start, second start, `--quit`, a restore through Settings, a crash and odd folder names |
 
 `build/` and `shell/target/` are never committed. The scripts need Node.js and Git; the window needs Rust.

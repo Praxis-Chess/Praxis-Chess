@@ -999,6 +999,32 @@ export interface BackupResult {
   error: string | null
 }
 
+/** Desktop app: where Ollama comes from. Shared: the player's own, running; installed: theirs, started by Praxis. */
+export interface AiOllama {
+  source: 'SHARED' | 'INSTALLED' | 'PRIVATE' | 'NONE'
+  running: boolean
+  version: string | null
+  /** The Ollama found is older than the oldest version tested with Praxis's models. */
+  too_old: boolean
+  error: string | null
+}
+
+/** Desktop app: what "Set up AI" would download, and how far it has got. Nothing downloads without the click. */
+export interface AiPlan {
+  state: 'ready' | 'needed' | 'working' | 'off'
+  choice: 'ASK' | 'LATER' | 'NEVER'
+  ollama: AiOllama
+  downloads: { name: string; role: string; bytes: number }[]
+  total_bytes: number
+  /** -1 when unknown. */
+  free_bytes: number
+  need_bytes: number
+  rows: SetupModel[]
+  error: string | null
+  /** Bytes "Remove AI files" would free: Praxis's own Ollama and models. 0 when there are none. */
+  removable: number
+}
+
 /** The player whose games this install reads. */
 export interface PlayerView {
   username: string

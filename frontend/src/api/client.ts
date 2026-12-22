@@ -1,4 +1,4 @@
-import type { AiStatus,
+import type { AiPlan, AiStatus,
   ExplanationDispute,
   PlanAnswer,
   PlanRecall,
@@ -300,6 +300,22 @@ export const api = {
   setup: {
     /** What this install needs and what is missing; polled while models download. */
     status: () => request<SetupStatus>('/setup/status'),
+    /** Desktop app: the AI card. */
+    ai: {
+      get: () => request<AiPlan>('/setup/ai'),
+      /** "Set up AI": starts the downloads; a second click while they run changes nothing. */
+      start: async (): Promise<AiPlan> => {
+        const res = await fetch(`${BASE}/setup/ai/start`, { method: 'POST' })
+        if (res.status === 202 || res.status === 409) return (await res.json()) as AiPlan
+        throw new Error(`API error ${res.status}`)
+      },
+      choose: (choice: 'later' | 'never' | 'ask') =>
+        request<AiPlan>('/setup/ai/choice', { method: 'POST', body: JSON.stringify({ choice }) }),
+      remove: async (): Promise<void> => {
+        const res = await fetch(`${BASE}/setup/ai/remove`, { method: 'POST' })
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `API error ${res.status}`)
+      },
+    },
   },
 
   /** Explanations the player marks as wrong: a list to review against the rules. */

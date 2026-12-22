@@ -71,7 +71,8 @@ class SetupStatusServiceTest {
         when(settings.active(org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new SettingsService.Active(v0, v0.toProfile()));
 
-        return new SetupStatusService(ds, props, engine, player, router, mock(TtsClient.class), backups, settings, new Install(kind));
+        return new SetupStatusService(ds, props, engine, player, router, mock(TtsClient.class), backups, settings, new Install(kind),
+                mock(org.springframework.beans.factory.ObjectProvider.class));
     }
 
     private static Check check(Status s, String key) {
