@@ -1,0 +1,3 @@
+# Read by "gitleaks git": findings looked at and found harmless, by commit.
+# The cipher name AES/GCM/NoPadding in the installer scan's own exception (reworded in the next commit).
+f771f73a28841253fe6f59c6c55c815f0aac54fc:desktop/gitleaks-installer.toml:generic-api-key:15
