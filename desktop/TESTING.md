@@ -49,6 +49,7 @@ About 45 minutes, plus the AI downloads if you test them.
 - [ ] Settings → Backups → "Back up now" saves a snapshot.
 - [ ] "Restore" on that snapshot restarts Praxis with "Restoring your backup" and comes back to the Backups card,
       which says what was restored and how to undo it.
+- [ ] Settings → Logs → "Open logs folder" shows `PraxisChessData\logs` in Explorer.
 
 **8. Update and uninstall**
 - [ ] Settings → Updates names this version. Once a newer release with the installer is published, it says

@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import { SampleBanner } from '../sample/SampleLink'
 import { SyncChips, SyncStatusBanner } from './SyncStatusBanner'
 import { useLibraryActions } from '../hooks/useLibraryActions'
+import { PageBoundary } from './ErrorBoundary'
 
 const SECTIONS = [
   { to: '/',          label: 'Today'    },
@@ -63,7 +64,8 @@ export function Layout() {
           margin: '0 auto',
         }}
       >
-        <Outlet />
+        {/* An error in a page stays in it: the menu keeps working. */}
+        <PageBoundary><Outlet /></PageBoundary>
       </main>
     </div>
   )

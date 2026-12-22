@@ -20,6 +20,7 @@ import { PraxHost } from './prax/PraxHost'
 import { AmbientBackground } from './background/AmbientBackground'
 import { AreaMarker } from './components/AreaMarker'
 import { Page, type PageWidth } from './components/Page'
+import { ErrorBoundary, PageBoundary } from './components/ErrorBoundary'
 import { RailFixture } from './pages/RailFixture'
 
 const queryClient = new QueryClient({
@@ -40,7 +41,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           {/* Session is full-screen — no layout nav */}
-          <Route path="session/:id" element={<Session />} />
+          <Route path="session/:id" element={<PageBoundary><Session /></PageBoundary>} />
 
           <Route element={<Layout />}>
             {/* New primary navigation (Phase 2) */}
@@ -79,10 +80,10 @@ export default function App() {
 
         {/* Mounted once, never unmounted — particle identity survives navigation. */}
         {/* Behind every page; reads Prax's state to set how lively it is. */}
-        <AmbientBackground />
+        <ErrorBoundary fallback={null}><AmbientBackground /></ErrorBoundary>
         {/* The current area's hue (calm refresh): where you are, at a glance. */}
         <AreaMarker />
-        <PraxHost />
+        <ErrorBoundary fallback={null}><PraxHost /></ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   )
