@@ -91,7 +91,7 @@ jobs:
           $want = (Select-String -Path checksums.txt -Pattern " $([regex]::Escape($zip))$").Line.Split(" ")[0]
           if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "gitleaks checksum mismatch" }
           Expand-Archive $zip -DestinationPath gitleaks
-          ./gitleaks/gitleaks.exe dir desktop/build/unpacked --redact --no-banner --verbose
+          ./gitleaks/gitleaks.exe dir desktop/build/unpacked --config desktop/gitleaks-installer.toml --redact --no-banner --verbose
           if ($LASTEXITCODE) { throw "gitleaks found something in the installer" }
 
       - name: Install, update and uninstall

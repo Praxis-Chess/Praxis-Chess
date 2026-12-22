@@ -1,0 +1,15 @@
+# For the scan of the unpacked installer (.github/workflows/desktop.yml): gitleaks' own rules, minus one false alarm.
+[extend]
+useDefault = true
+
+# Java's stock settings file names a cipher, AES/GCM/NoPadding, which looks like a key to the generic rule.
+# Only this text in this file is allowed: both must match. It sits under the rule on purpose: a top-level allowlist
+# with a path makes gitleaks skip the whole file, and a real key in it would go unseen.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "The cipher name in the JDK's java.security"
+condition = "AND"
+regexTarget = "line"
+paths = ['''(^|[\\/])runtime[\\/]conf[\\/]security[\\/]java\.security$''']
+regexes = ['''jdk\.tls\.keyLimits=AES/GCM/NoPadding KeyUpdate 2\^37''']
