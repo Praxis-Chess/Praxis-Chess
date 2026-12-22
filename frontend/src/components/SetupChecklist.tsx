@@ -17,7 +17,7 @@ const MARK: Record<SetupState, { glyph: string; color: string; label: string }> 
 
 const BUSY = new Set(['downloading', 'creating', 'waiting'])
 
-function gb(bytes: number): string {
+export function gb(bytes: number): string {
   return (bytes / 1e9).toFixed(bytes >= 1e10 ? 0 : 1)
 }
 
@@ -160,7 +160,7 @@ function CheckRow({ c, plain }: { c: SetupCheck; plain?: boolean }) {
   )
 }
 
-function ModelRow({ m }: { m: SetupModel }) {
+export function ModelRow({ m }: { m: SetupModel }) {
   const pct = m.total > 0 ? Math.min(100, Math.round((m.completed / m.total) * 100)) : null
   const label = m.state === 'present' ? 'ready'
     : m.state === 'downloading' ? (pct != null ? `${gb(m.completed)} / ${gb(m.total)} GB` : 'downloading')

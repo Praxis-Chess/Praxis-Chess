@@ -32,12 +32,18 @@ use tauri::{AppHandle, Manager, RunEvent, Theme, Url, WebviewUrl, WebviewWindow,
 
 /// How long Praxis may take to answer before the window says so.
 const START_LIMIT: Duration = Duration::from_secs(180);
+/// After a restore was asked for: loading a large snapshot can take a while.
+const RESTORE_LIMIT: Duration = Duration::from_secs(3600);
+/// The app's exit code for "start me again" (to finish a restore): DesktopPreflight.RESTART.
+const RESTART_CODE: i32 = 75;
 
 struct Shell {
     paths: Mutex<Option<Paths>>,
     java: Mutex<Option<std::process::Child>>,
     db_started: AtomicBool,
     app_port: AtomicU16,
+    db_port: AtomicU16,
+    password: Mutex<Option<String>>,
     token: String,
     instance: String,
     /// A start is under way (one at a time).
@@ -77,6 +83,21 @@ fn is_loading_page(w: &WebviewWindow) -> bool {
     w.url().map(|u| u.host_str() == Some("tauri.localhost") || u.scheme() == "tauri").unwrap_or(false)
 }
 
+/// Takes the window from Praxis back to its own page, in a given state ("restoring", or "error" with its words).
+/// The state rides in the address, so the page shows it from its first frame.
+fn show_loading(app: &AppHandle, state: &str, words: Option<(&str, &str)>) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let Ok(mut url) = Url::parse("http://tauri.localhost/index.html") else { return };
+    {
+        let mut q = url.query_pairs_mut();
+        q.append_pair("state", state);
+        if let Some((title, text)) = words {
+            q.append_pair("title", title).append_pair("text", text);
+        }
+    }
+    let _ = w.navigate(url);
+}
+
 // -- start -----------------------------------------------------------------------------------------------------------
 
 fn launch(app: &AppHandle) -> Result<(), Failure> {
@@ -107,18 +128,30 @@ fn launch(app: &AppHandle) -> Result<(), Failure> {
     let (app_port, db_port) = services::ports(&p).ok_or_else(|| fail("The database could not start",
         "Every port Praxis can use is taken by other programs. Your games are safe: nothing was changed.", "no free port"))?;
     s.app_port.store(app_port, Ordering::SeqCst);
+    s.db_port.store(db_port, Ordering::SeqCst);
 
     let t0 = Instant::now();
     services::start_db(&p, db_port).map_err(|e| fail("The database could not start", SAFE, e))?;
     s.db_started.store(true, Ordering::SeqCst);
     log(&format!("database answers on {db_port} after {:.1} s", t0.elapsed().as_secs_f32()));
     services::ensure_database(&p, db_port, &password).map_err(|e| fail("The database could not start", SAFE, e))?;
+    *s.password.lock().unwrap() = Some(password);
     if s.closing.load(Ordering::SeqCst) {
         return Ok(());
     }
+    start_app(app, &p, START_LIMIT, "/")
+}
 
-    let launch = services::Launch { app_port, db_port, password: &password, token: &s.token, instance: &s.instance };
-    let child = services::start_java(&p, &launch).map_err(|e| fail("Praxis could not start", SAFE, e.to_string()))?;
+/// Starts Java (the database already runs) and waits until this Praxis answers, then shows it at `land`.
+fn start_app(app: &AppHandle, p: &Paths, limit: Duration, land: &str) -> Result<(), Failure> {
+    let s = app.state::<Shell>();
+    let app_port = s.app_port.load(Ordering::SeqCst);
+    let db_port = s.db_port.load(Ordering::SeqCst);
+    let password = s.password.lock().unwrap().clone().unwrap_or_default();
+    let version = app.package_info().version.to_string();
+    let launch =
+        services::Launch { app_port, db_port, password: &password, token: &s.token, instance: &s.instance, version: &version };
+    let child = services::start_java(p, &launch).map_err(|e| fail("Praxis could not start", SAFE, e.to_string()))?;
     *s.java.lock().unwrap() = Some(child);
     let t0 = Instant::now();
     loop {
@@ -133,18 +166,81 @@ fn launch(app: &AppHandle) -> Result<(), Failure> {
                 return Err(fail("Praxis could not start", SAFE, format!("the app stopped while starting ({status}); see praxis.log and java-errors.log")));
             }
         }
-        if t0.elapsed() > START_LIMIT {
+        if t0.elapsed() > limit {
             return Err(fail("Praxis is taking too long to start",
-                "It has not answered in three minutes. Your games are safe: nothing was changed.", "no answer in 180 s"));
+                "It has not answered in time. Your games are safe: nothing was changed.",
+                format!("no answer in {} s", limit.as_secs())));
         }
         std::thread::sleep(Duration::from_millis(400));
     }
     log(&format!("Praxis answers on {app_port} after {:.1} s", t0.elapsed().as_secs_f32()));
     s.ready.store(true, Ordering::SeqCst);
-    if let (Some(w), Ok(url)) = (app.get_webview_window("main"), Url::parse(&format!("http://127.0.0.1:{app_port}/"))) {
+    if let (Some(w), Ok(url)) = (app.get_webview_window("main"), Url::parse(&format!("http://127.0.0.1:{app_port}{land}"))) {
         let _ = w.navigate(url);
     }
     Ok(())
+}
+
+/// The app stopped with RESTART_CODE: a restore was asked for in Settings. It runs as the app starts again, with
+/// the database to itself; meanwhile the window says so. Afterwards the window lands on the Backups card, which
+/// shows how it went.
+fn restart_app(app: AppHandle) {
+    let s = app.state::<Shell>();
+    if s.closing.load(Ordering::SeqCst) || s.starting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    log("the app asked to be started again (a restore)");
+    show_loading(&app, "restoring", None);
+    std::thread::spawn(move || {
+        let p = app.state::<Shell>().paths.lock().unwrap().clone();
+        let result = match p {
+            Some(p) => start_app(&app, &p, RESTORE_LIMIT, "/settings#backups"),
+            None => Err(fail("Praxis could not start", SAFE, "no paths after a restart")),
+        };
+        if let Err(f) = result {
+            log(&format!("{}: {}", f.title, f.detail));
+            show_loading(&app, "error", Some((f.title, f.text)));
+        }
+        app.state::<Shell>().starting.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Watches the app once it runs: a restart it asked for, or a stop nobody asked for (a crash), which the window
+/// shows with Try again instead of a dead page.
+fn watch_app(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let s = app.state::<Shell>();
+        if s.closing.load(Ordering::SeqCst) {
+            return;
+        }
+        if !s.ready.load(Ordering::SeqCst) {
+            continue;
+        }
+        let ended = {
+            let mut java = s.java.lock().unwrap();
+            match java.as_mut().map(|c| c.try_wait()) {
+                Some(Ok(Some(status))) => {
+                    java.take();
+                    Some(status.code())
+                }
+                _ => None,
+            }
+        };
+        let Some(code) = ended else { continue };
+        s.ready.store(false, Ordering::SeqCst);
+        if s.closing.load(Ordering::SeqCst) {
+            return;
+        }
+        if code == Some(RESTART_CODE) {
+            restart_app(app.clone());
+        } else {
+            log(&format!("the app stopped unexpectedly (exit code {code:?}); see praxis.log and java-errors.log"));
+            show_loading(&app, "error", Some(("Praxis stopped unexpectedly",
+                "Your games are safe. Try again to start it afresh.")));
+            show(&app);
+        }
+    });
 }
 
 fn start(app: AppHandle) {
@@ -457,6 +553,8 @@ fn main() {
         java: Mutex::new(None),
         db_started: AtomicBool::new(false),
         app_port: AtomicU16::new(services::APP_PORT),
+        db_port: AtomicU16::new(services::DB_PORT),
+        password: Mutex::new(None),
         token: platform::random_hex(24),
         instance: platform::random_hex(12),
         starting: AtomicBool::new(false),
@@ -480,6 +578,7 @@ fn main() {
             let handle = app.handle().clone();
             watch_doorbells(handle.clone(), show_bell, quit_bell);
             watch_work(handle.clone());
+            watch_app(handle.clone());
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(150)); // let the loading page paint first
                 if !in_job {

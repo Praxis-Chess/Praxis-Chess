@@ -41,6 +41,10 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
     @Query("SELECT DISTINCT g.username FROM Game g WHERE LOWER(g.username) = LOWER(:username)")
     List<String> findStoredSpellings(@Param("username") String username);
 
+    /** Usernames the stored games were synced under, most games first. */
+    @Query("SELECT g.username FROM Game g GROUP BY g.username ORDER BY COUNT(g) DESC")
+    List<String> findUsernamesByGameCount();
+
     boolean existsByChessComId(String chessComId);
 
     @Query("SELECT g FROM Game g WHERE g.username = :username AND (g.source IS NULL OR g.source = com.praxis.domain.enums.GameSource.CHESS_COM) ORDER BY g.playedAt DESC")

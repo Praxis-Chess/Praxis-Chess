@@ -174,16 +174,141 @@ class BackupServiceTest {
         assertThat(BackupService.ago(Instant.now().minus(Duration.ofDays(3)))).isEqualTo("3 days ago");
     }
 
-    /** Desktop plan, Phase 4 builds them; until then the app says so instead of giving Docker commands. */
+    // ── the desktop app ─────────────────────────────────────────────────────
+
+    private static final String DUMP = """
+            -- PostgreSQL database dump
+            COPY public.games (id, username) FROM stdin;
+            1\tmagnus
+            2\tmagnus
+            \\.
+            COPY public.move_errors (id) FROM stdin;
+            \\.
+            """;
+
+    private BackupService desktop(boolean withEngine) {
+        BackupEngine engine = withEngine ? new BackupEngine(new BackupEngine.Config(dir, dir.resolve("no-pg"), "127.0.0.1",
+                5436, "praxis_chess_user", "x", "praxis_chess", "1.0.0")) : null;
+        return new BackupService(dir, new BackupProperties(dir.toString(), null), com.praxis.config.Install.Kind.DESKTOP, engine);
+    }
+
+    private static byte[] gz(String text) throws Exception {
+        var out = new java.io.ByteArrayOutputStream();
+        try (var z = new java.util.zip.GZIPOutputStream(out)) {
+            z.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return out.toByteArray();
+    }
+
     @Test
-    void theDesktopAppSaysBackupsAreNotThereYet() {
-        var desktop = new BackupService(dir, new BackupProperties(null, null), com.praxis.config.Install.Kind.DESKTOP);
-        var c = desktop.check();
-        assertThat(c.state()).isEqualTo(com.praxis.dto.SetupDto.State.SKIP);
-        assertThat(c.fix()).isNull();
-        assertThat(desktop.overview().install()).isEqualTo("desktop");
-        var r = desktop.snapshot("manual", Duration.ofSeconds(1));
+    void theDesktopAppWithoutItsEngineSaysBackupsAreOffWithNoDockerWords() {
+        var d = desktop(false);
+        Check c = d.check();
+        assertThat(c.state()).isEqualTo(State.WARN);
+        assertThat(c.detail()).contains("off");
+        assertThat(c.fix()).doesNotContainIgnoringCase("docker");
+        assertThat(d.overview().install()).isEqualTo("desktop");
+        Result r = d.snapshot("manual", Duration.ofSeconds(1));
         assertThat(r.ok()).isFalse();
-        assertThat(r.error()).doesNotContain("docker");
+        assertThat(r.error()).doesNotContainIgnoringCase("docker");
+    }
+
+    @Test
+    void theDesktopChecklistSpeaksOfPraxisNotOfAService() throws Exception {
+        var d = desktop(true);
+        assertThat(d.check().state()).isEqualTo(State.OK);
+        assertThat(d.check().detail()).contains("first backup");
+
+        status(ago(Duration.ofMinutes(1)), ago(Duration.ofHours(2)), "created", null);
+        snapshot("praxis-20261220-100000.sql.gz", ago(Duration.ofHours(2)), "daily", 2048, 41);
+        assertThat(d.check().detail()).startsWith("Last backup 2 h ago");
+
+        status(ago(Duration.ofMinutes(1)), ago(Duration.ofDays(3)), "created", null);
+        Check old = d.check();
+        assertThat(old.state()).isEqualTo(State.OK);   // the next one is taken while Praxis is open: nothing to do
+        assertThat(old.detail()).contains("3 days ago");
+        assertThat(old.fix()).isNull();
+    }
+
+    @Test
+    void aRestoreIsAskedForOnlyWithAGoodSnapshot() throws Exception {
+        var d = desktop(true);
+        String name = "praxis-20261220-100000.sql.gz";
+        assertThatRefused(() -> d.requestRestore(name)).contains("no snapshot named");
+        assertThatRefused(() -> d.requestRestore("../secret")).contains("no snapshot named");
+
+        Files.write(dir.resolve(name), gz(DUMP));
+        Files.writeString(dir.resolve(name + ".sha256"), "00ff  " + name + "\n");
+        assertThatRefused(() -> d.requestRestore(name)).contains("checksum mismatch");
+
+        Files.writeString(dir.resolve(name + ".sha256"), BackupEngine.sha256(dir.resolve(name)) + "  " + name + "\n");
+        d.requestRestore(name);
+        String request = Files.readString(DesktopPreflight.requestFile(dir));
+        assertThat(request).contains("\"file\":\"" + name + "\"");
+    }
+
+    @Test
+    void restoringFromSettingsIsOnlyInTheDesktopApp() {
+        assertThatRefused(() -> service().requestRestore("praxis-20261220-100000.sql.gz")).contains("desktop app");
+        assertThatRefused(() -> service().importFile(new java.io.ByteArrayInputStream(new byte[0]), "x.sql.gz"))
+                .contains("desktop app");
+    }
+
+    @Test
+    void anImportedSnapshotKeepsItsNameAndTimeAndIsIndexedAsImported() throws Exception {
+        var d = desktop(true);
+        String name = d.importFile(new java.io.ByteArrayInputStream(gz(DUMP)), "praxis-20261019-083000.sql.gz");
+        assertThat(name).isEqualTo("praxis-20261019-083000.sql.gz");
+        assertThat(dir.resolve(name + ".sha256")).exists();
+        Overview o = d.overview();
+        assertThat(o.count()).isEqualTo(1);
+        assertThat(o.latest().reason()).isEqualTo("imported");
+        assertThat(o.latest().games()).isEqualTo(2);
+        assertThat(o.latest().takenAt()).isEqualTo(Instant.parse("2026-10-19T08:30:00Z"));
+
+        // the same name again: kept apart under a new one, nothing overwritten
+        String again = d.importFile(new java.io.ByteArrayInputStream(gz(DUMP)), "praxis-20261019-083000.sql.gz");
+        assertThat(again).isNotEqualTo(name).matches(BackupEngine.NAME.pattern());
+    }
+
+    @Test
+    void anImportThatIsNotAPraxisBackupIsRefusedAndLeavesNothing() throws Exception {
+        var d = desktop(true);
+        assertThatRefused(() -> d.importFile(new java.io.ByteArrayInputStream("not gzip".getBytes()), "a.sql.gz"))
+                .contains("not a readable backup");
+        byte[] people = gz("COPY public.people (id) FROM stdin;\n\\.\n");
+        assertThatRefused(() -> d.importFile(new java.io.ByteArrayInputStream(people), "b.sql.gz"))
+                .contains("not a Praxis backup");
+        try (var files = Files.list(dir)) {
+            assertThat(files.filter(f -> f.getFileName().toString().startsWith("praxis-")).toList()).isEmpty();
+        }
+        try (var work = Files.list(dir.resolve(".work"))) {
+            assertThat(work.toList()).isEmpty();
+        }
+    }
+
+    @Test
+    void theLastRestoreIsShownForADay() throws Exception {
+        var d = desktop(true);
+        assertThat(d.overview().lastRestore()).isNull();
+        Files.createDirectories(DesktopPreflight.resultFile(dir).getParent());
+        Files.writeString(DesktopPreflight.resultFile(dir), ("{\"ok\":true,\"file\":\"praxis-20261019-083000.sql.gz\","
+                + "\"undo\":\"praxis-20261222-090000.sql.gz\",\"error\":null,\"at_epoch\":%d}").formatted(ago(Duration.ofHours(1))));
+        var r = d.overview().lastRestore();
+        assertThat(r.ok()).isTrue();
+        assertThat(r.undo()).isEqualTo("praxis-20261222-090000.sql.gz");
+
+        Files.writeString(DesktopPreflight.resultFile(dir), ("{\"ok\":true,\"file\":\"x\",\"undo\":\"y\",\"error\":null,"
+                + "\"at_epoch\":%d}").formatted(ago(Duration.ofDays(2))));
+        assertThat(d.overview().lastRestore()).isNull();
+    }
+
+    private static org.assertj.core.api.AbstractStringAssert<?> assertThatRefused(Runnable r) {
+        try {
+            r.run();
+        } catch (BackupService.Refused e) {
+            return assertThat(e.getMessage());
+        }
+        throw new AssertionError("not refused");
     }
 }

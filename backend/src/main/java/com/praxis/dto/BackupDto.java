@@ -34,16 +34,24 @@ public final class BackupDto {
                            String restoreDirect) {}
 
     /**
+     * The last restore asked for in Settings (desktop app), done when the app restarted.
+     *
+     * @param undo the snapshot of the data as it was before: restoring it undoes this one
+     */
+    public record Restore(boolean ok, String file, String undo, String error, Instant at) {}
+
+    /**
      * @param configured     the backup folder is known
      * @param serviceRunning the backup service wrote its status in the last 30 minutes
      * @param lastCheckAt    the last time the data was captured: a new snapshot or
      *                       "unchanged since the newest one"
      * @param snapshots      newest first
+     * @param lastRestore    desktop app: the last restore of the past day, else null
      */
     public record Overview(boolean configured, boolean serviceRunning, boolean docker, String install, String dir,
                            Instant lastCheckAt, String lastCheckResult, String lastError,
                            int count, long totalBytes, Snapshot latest, Verification lastVerification,
-                           List<Snapshot> snapshots, Commands commands) {}
+                           List<Snapshot> snapshots, Commands commands, Restore lastRestore) {}
 
     /**
      * @param file      the new snapshot, or the newest one when nothing changed

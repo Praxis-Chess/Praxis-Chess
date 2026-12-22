@@ -1,5 +1,6 @@
 package com.praxis.api;
 
+import com.praxis.config.DesktopLifecycle;
 import com.praxis.pipeline.AnalysisProgressTracker;
 import com.praxis.play.PracticeAnalysisProgress;
 import com.praxis.service.chesscom.SyncService;
@@ -7,9 +8,7 @@ import com.praxis.service.diagnosis.LibraryDiagnosisJob;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -44,19 +43,19 @@ public class DesktopController {
     private final LibraryDiagnosisJob commentary;
     private final SyncService sync;
     private final PracticeAnalysisProgress practice;
-    private final ApplicationContext context;
+    private final DesktopLifecycle lifecycle;
 
     public DesktopController(@Value("${praxis-chess.desktop.token:}") String token,
                              @Value("${praxis-chess.desktop.instance:}") String instance,
                              AnalysisProgressTracker analysis, LibraryDiagnosisJob commentary, SyncService sync,
-                             PracticeAnalysisProgress practice, ApplicationContext context) {
+                             PracticeAnalysisProgress practice, DesktopLifecycle lifecycle) {
         this.token = token.getBytes(StandardCharsets.UTF_8);
         this.instance = instance;
         this.analysis = analysis;
         this.commentary = commentary;
         this.sync = sync;
         this.practice = practice;
-        this.context = context;
+        this.lifecycle = lifecycle;
         if (token.isBlank()) log.warn("[desktop] no launch token: the desktop endpoints refuse every call");
     }
 
@@ -99,19 +98,7 @@ public class DesktopController {
     @PostMapping("/shutdown")
     public ResponseEntity<Map<String, Object>> shutdown(@RequestHeader(value = "X-Praxis-Token", required = false) String t) {
         if (!allowed(t)) return ResponseEntity.status(403).build();
-        log.info("[desktop] shutdown requested by the window");
-        analysis.requestStop();
-        commentary.requestStop();
-        Thread stopper = new Thread(() -> {
-            try {
-                Thread.sleep(300);   // let this answer reach the window first
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-            System.exit(SpringApplication.exit(context, () -> 0));
-        }, "desktop-shutdown");
-        stopper.setDaemon(false);
-        stopper.start();
+        lifecycle.stopSoon();
         return ResponseEntity.accepted().body(Map.of("stopping", true));
     }
 

@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import type { TodayInsight } from '../api/types'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { SetupChecklist } from '../components/SetupChecklist'
+import { AiSetupCard } from '../components/AiSetupCard'
 import { weekOf, WEEKDAY_LABELS, type DayCell } from '../components/practiceDates'
 import { praxThoughts, praxBus, useFocusIntent, praxInteract } from '../prax/PraxHost'
 import { MiniBoard, shortDate } from '../components/report/ReportParts'
@@ -245,6 +246,7 @@ export function Today() {
       <h1 className="sr-only">Today</h1>
 
       <SetupChecklist mode="attention" />
+      <AiSetupCard place="today" />
       {/* U7: before the first games are in, the sample library is one click away. */}
       <FirstRunSample />
 

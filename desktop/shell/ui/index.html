@@ -6,7 +6,7 @@
 <!--
   The window's own page, shown until Praxis answers. Three states, drawn as approved on the canvas
   "Praxis desktop loading screen" (December 2026):
-    starting   the mark breathes, "Starting"                         (C · Quiet)
+    starting   the mark breathes, "Starting" ("Restoring your backup") (C · Quiet)
     first run  the wordmark, only its mark breathes, one line below
     error      the still mark, what went wrong, Try again / Open the logs folder
   The window drives it with window.praxis.*; the buttons ask the window through a navigation it cancels
@@ -96,6 +96,15 @@ button:focus-visible { outline: 2px solid #F2EDEA; outline-offset: 2px; }
     ask('retry');
   });
   document.getElementById('logs').addEventListener('click', function () { ask('logs'); });
+
+  // The window brings this page back with its state in the address: while a restore runs, or when Praxis
+  // stopped unexpectedly.
+  const q = new URLSearchParams(location.search);
+  if (q.get('state') === 'restoring') {
+    document.querySelector('#starting .status').textContent = 'Restoring your backup';
+  } else if (q.get('state') === 'error') {
+    window.praxis.error(q.get('title') || 'Praxis could not start', q.get('text') || '');
+  }
 })();
 </script>
 </body>

@@ -972,6 +972,23 @@ export interface BackupOverview {
   snapshots: BackupSnapshot[]
   /** `{file}` marks where a snapshot name goes. */
   commands: { list: string; snapshot: string; restore: string; restore_side: string; restore_direct: string }
+  /** Desktop app: the last restore of the past day. Absent from older servers. */
+  last_restore?: BackupRestore | null
+}
+
+export interface BackupRestore {
+  ok: boolean
+  file: string | null
+  /** The snapshot of the data as it was before: restoring it undoes this one. */
+  undo: string | null
+  error: string | null
+  at: string | null
+}
+
+/** Praxis is restarting to restore `file`. */
+export interface BackupRestarting {
+  file: string
+  restarting: true
 }
 
 export interface BackupResult {
@@ -979,6 +996,53 @@ export interface BackupResult {
   /** The new snapshot, or the newest one when nothing changed. */
   file: string | null
   unchanged: boolean
+  error: string | null
+}
+
+/** Desktop app: where Ollama comes from. Shared: the player's own, running; installed: theirs, started by Praxis. */
+export interface AiOllama {
+  source: 'SHARED' | 'INSTALLED' | 'PRIVATE' | 'NONE'
+  running: boolean
+  version: string | null
+  /** The Ollama found is older than the oldest version tested with Praxis's models. */
+  too_old: boolean
+  error: string | null
+}
+
+/** Desktop app: what "Set up AI" would download, and how far it has got. Nothing downloads without the click. */
+export interface AiPlan {
+  state: 'ready' | 'needed' | 'working' | 'off'
+  choice: 'ASK' | 'LATER' | 'NEVER'
+  ollama: AiOllama
+  downloads: { name: string; role: string; bytes: number }[]
+  total_bytes: number
+  /** -1 when unknown. */
+  free_bytes: number
+  need_bytes: number
+  rows: SetupModel[]
+  error: string | null
+  /** Bytes "Remove AI files" would free: Praxis's own Ollama and models. 0 when there are none. */
+  removable: number
+}
+
+/** Desktop app: the newest release with the Windows installer. */
+export interface UpdateRelease {
+  version: string
+  /** The release page on GitHub. */
+  url: string
+  published: string | null
+}
+
+/** Desktop app: Settings → Updates. GitHub is asked at most once a day, and only while Settings is open. */
+export interface UpdateStatus {
+  /** This install's version; null in a development build. */
+  current: string | null
+  /** "Check for new versions" is on. */
+  check: boolean
+  checking: boolean
+  checked_at: string | null
+  latest: UpdateRelease | null
+  newer: boolean
   error: string | null
 }
 

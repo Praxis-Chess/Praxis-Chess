@@ -1,9 +1,10 @@
-import type { AiStatus,
+import type { AiPlan, AiStatus, UpdateStatus,
   ExplanationDispute,
   PlanAnswer,
   PlanRecall,
   SincePlan,
   BackupOverview,
+  BackupRestarting,
   BackupResult,
   PlayerSaved,
   PlayerView,
@@ -65,6 +66,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
  * Re-analysis was refused because no backup could be taken first. The UI shows
  * the reason and offers to go ahead without one.
  */
+/** The answer to a restore or import: 202 while Praxis restarts, else the reason it would not. */
+async function restarting(res: Response): Promise<BackupRestarting> {
+  const body = await res.json().catch(() => ({}))
+  if (res.status === 202) return body as BackupRestarting
+  throw new Error(body.error ?? `API error ${res.status}`)
+}
+
 export class BackupFailedError extends Error {
   constructor(message: string) {
     super(message)
@@ -273,11 +281,48 @@ export const api = {
       if (res.ok || res.status === 503) return (await res.json()) as BackupResult
       throw new Error(`API error ${res.status}: ${await res.text()}`)
     },
+    /** Desktop app: restore a snapshot. Praxis restarts to do it; a refusal is thrown with its reason. */
+    restore: async (file: string): Promise<BackupRestarting> => {
+      const res = await fetch(`${BASE}/backups/restore`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file }),
+      })
+      return restarting(res)
+    },
+    /** Desktop app: add a backup file from another install and restore it. Praxis restarts to do it. */
+    importFile: async (file: File): Promise<BackupRestarting> => {
+      const form = new FormData()
+      form.append('file', file)
+      const res = await fetch(`${BASE}/backups/import`, { method: 'POST', body: form })
+      return restarting(res)
+    },
   },
 
   setup: {
     /** What this install needs and what is missing; polled while models download. */
     status: () => request<SetupStatus>('/setup/status'),
+    /** Desktop app: the AI card. */
+    ai: {
+      get: () => request<AiPlan>('/setup/ai'),
+      /** "Set up AI": starts the downloads; a second click while they run changes nothing. */
+      start: async (): Promise<AiPlan> => {
+        const res = await fetch(`${BASE}/setup/ai/start`, { method: 'POST' })
+        if (res.status === 202 || res.status === 409) return (await res.json()) as AiPlan
+        throw new Error(`API error ${res.status}`)
+      },
+      choose: (choice: 'later' | 'never' | 'ask') =>
+        request<AiPlan>('/setup/ai/choice', { method: 'POST', body: JSON.stringify({ choice }) }),
+      remove: async (): Promise<void> => {
+        const res = await fetch(`${BASE}/setup/ai/remove`, { method: 'POST' })
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `API error ${res.status}`)
+      },
+    },
+    /** Desktop app: Settings → Updates. */
+    update: {
+      get: () => request<UpdateStatus>('/setup/update'),
+      check: () => request<UpdateStatus>('/setup/update/check', { method: 'POST' }),
+      auto: (check: boolean) =>
+        request<UpdateStatus>('/setup/update/auto', { method: 'POST', body: JSON.stringify({ check }) }),
+    },
   },
 
   /** Explanations the player marks as wrong: a list to review against the rules. */
