@@ -15,6 +15,7 @@ import { BACKGROUND_SETTING } from '../background/preference'
 import { BACKGROUND_STYLES } from '../background/styles'
 import { BackupFailedNotice } from '../components/BackupFailedNotice'
 import { BackupsCard } from '../components/BackupsCard'
+import { UpdatesCard } from '../components/UpdatesCard'
 import { useHelp } from '../components/report/ReportParts'
 
 /**
@@ -560,6 +561,8 @@ export function Settings() {
       <AiModelsCard />
 
       <BackupsCard />
+
+      <UpdatesCard />
 
       {/* Display (the background) is hidden until the backgrounds are redone; see BACKGROUND_SETTING. */}
       {BACKGROUND_SETTING && <DisplayCard />}

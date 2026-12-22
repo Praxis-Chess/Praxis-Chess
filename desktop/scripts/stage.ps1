@@ -43,6 +43,9 @@ Copy-Item (Join-Path $desktop "app\application.yml") (Join-Path $To "app\applica
 New-Item -ItemType Directory -Force (Join-Path $To "licenses\inter-tight") | Out-Null
 Copy-Item (Join-Path $shell "ui\fonts\OFL.txt") (Join-Path $To "licenses\inter-tight\OFL.txt") -Force
 Copy-Item $exe (Join-Path $To "Praxis Chess.exe") -Force
+# The JVM writes the class cache (praxis.jsa) read-only. Installed read-only, an update could not replace it and the
+# uninstaller could not delete it, so nothing in the program folder is read-only.
+Get-ChildItem $To -Recurse -File | Where-Object IsReadOnly | ForEach-Object { $_.IsReadOnly = $false }
 
 # -- licences ------------------------------------------------------------------------------------------------------
 # What comes with the app and under which licence, and every Rust crate inside the window with its own.

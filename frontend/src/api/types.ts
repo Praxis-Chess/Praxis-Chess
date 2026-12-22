@@ -1025,6 +1025,27 @@ export interface AiPlan {
   removable: number
 }
 
+/** Desktop app: the newest release with the Windows installer. */
+export interface UpdateRelease {
+  version: string
+  /** The release page on GitHub. */
+  url: string
+  published: string | null
+}
+
+/** Desktop app: Settings → Updates. GitHub is asked at most once a day, and only while Settings is open. */
+export interface UpdateStatus {
+  /** This install's version; null in a development build. */
+  current: string | null
+  /** "Check for new versions" is on. */
+  check: boolean
+  checking: boolean
+  checked_at: string | null
+  latest: UpdateRelease | null
+  newer: boolean
+  error: string | null
+}
+
 /** The player whose games this install reads. */
 export interface PlayerView {
   username: string

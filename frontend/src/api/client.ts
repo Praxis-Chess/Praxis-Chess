@@ -1,4 +1,4 @@
-import type { AiPlan, AiStatus,
+import type { AiPlan, AiStatus, UpdateStatus,
   ExplanationDispute,
   PlanAnswer,
   PlanRecall,
@@ -315,6 +315,13 @@ export const api = {
         const res = await fetch(`${BASE}/setup/ai/remove`, { method: 'POST' })
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `API error ${res.status}`)
       },
+    },
+    /** Desktop app: Settings → Updates. */
+    update: {
+      get: () => request<UpdateStatus>('/setup/update'),
+      check: () => request<UpdateStatus>('/setup/update/check', { method: 'POST' }),
+      auto: (check: boolean) =>
+        request<UpdateStatus>('/setup/update/auto', { method: 'POST', body: JSON.stringify({ check }) }),
     },
   },
 

@@ -361,6 +361,8 @@ pub struct Launch<'a> {
     pub password: &'a str,
     pub token: &'a str,
     pub instance: &'a str,
+    /// The installed version (the release tag's numbers): the app compares it with the latest release.
+    pub version: &'a str,
 }
 
 /// Starts Praxis from app\, so the class cache made at build time (praxis.jsa) is used.
@@ -380,6 +382,7 @@ pub fn start_java(p: &Paths, l: &Launch) -> io::Result<Child> {
         .env("POSTGRES_PASSWORD", l.password)
         .env("PRAXIS_TOKEN", l.token)
         .env("PRAXIS_INSTANCE", l.instance)
+        .env("PRAXIS_VERSION", l.version)
         .env("PRAXIS_ENGINE", p.program.join(r"engine\stockfish.exe"))
         .env("PRAXIS_BACKUPS", p.data.join("backups"))
         .env("PRAXIS_PG_BIN", p.program.join("pgsql").join("bin"))

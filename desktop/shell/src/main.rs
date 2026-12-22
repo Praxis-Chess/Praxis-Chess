@@ -148,7 +148,9 @@ fn start_app(app: &AppHandle, p: &Paths, limit: Duration, land: &str) -> Result<
     let app_port = s.app_port.load(Ordering::SeqCst);
     let db_port = s.db_port.load(Ordering::SeqCst);
     let password = s.password.lock().unwrap().clone().unwrap_or_default();
-    let launch = services::Launch { app_port, db_port, password: &password, token: &s.token, instance: &s.instance };
+    let version = app.package_info().version.to_string();
+    let launch =
+        services::Launch { app_port, db_port, password: &password, token: &s.token, instance: &s.instance, version: &version };
     let child = services::start_java(p, &launch).map_err(|e| fail("Praxis could not start", SAFE, e.to_string()))?;
     *s.java.lock().unwrap() = Some(child);
     let t0 = Instant::now();

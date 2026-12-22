@@ -51,6 +51,8 @@ About 45 minutes, plus the AI downloads if you test them.
       which says what was restored and how to undo it.
 
 **8. Update and uninstall**
+- [ ] Settings → Updates names this version. Once a newer release with the installer is published, it says
+      "Praxis Chess <version> is out", and "Open the release page" opens it in the web browser.
 - [ ] Run the same installer again while Praxis is open: it closes Praxis, installs, and your games are still there.
 - [ ] Uninstall from Settings → Apps: a message says the data was kept in `%LOCALAPPDATA%\PraxisChessData`.
 - [ ] Install again: Praxis opens with your games and settings as they were.

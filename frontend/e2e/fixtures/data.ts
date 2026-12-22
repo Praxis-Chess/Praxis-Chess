@@ -13,7 +13,7 @@
  */
 import { Chess } from 'chess.js'
 import type {
-  AiPlan, AiStatus,
+  AiPlan, AiStatus, UpdateStatus,
   BackupOverview,
   PlayerView,
   SetupStatus,
@@ -1113,4 +1113,22 @@ export const aiReadyPrivate: AiPlan = {
   total_bytes: 0,
   rows: [],
   removable: 5_900_000_000,
+}
+
+/** Desktop app, Settings → Updates: the newest release is this one. */
+export const updateCurrent: UpdateStatus = {
+  current: '1.6.0',
+  check: true,
+  checking: false,
+  checked_at: '2026-12-22T09:40:00Z',
+  latest: { version: '1.6.0', url: 'https://github.com/Praxis-Chess/Praxis-Chess/releases/tag/v1.6.0', published: '2026-12-20T10:00:00Z' },
+  newer: false,
+  error: null,
+}
+
+/** A newer version is out. */
+export const updateNewer: UpdateStatus = {
+  ...updateCurrent,
+  latest: { version: '1.7.0', url: 'https://github.com/Praxis-Chess/Praxis-Chess/releases/tag/v1.7.0', published: '2027-01-03T10:00:00Z' },
+  newer: true,
 }

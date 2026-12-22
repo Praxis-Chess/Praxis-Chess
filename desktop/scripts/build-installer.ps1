@@ -24,6 +24,16 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be numbers only,
 $versionFile = Join-Path $build "installer-version.json"
 [IO.File]::WriteAllText($versionFile, "{ `"version`": `"$Version`" }")
 
+# Tauri copies the staged folders next to the built window before packing them. The class cache (praxis.jsa) is
+# read-only, so a second build cannot overwrite the copy: start from none.
+foreach ($copied in "runtime", "pgsql", "engine", "app", "licenses") {
+  $old = Join-Path $shell "target\release\$copied"
+  if (Test-Path $old) {
+    Get-ChildItem $old -Recurse -File | Where-Object IsReadOnly | ForEach-Object { $_.IsReadOnly = $false }
+    Remove-Item $old -Recurse -Force
+  }
+}
+
 Push-Location $shell
 try {
   & npx --yes $cli build --bundles nsis --config tauri.installer.json --config $versionFile
