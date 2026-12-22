@@ -316,6 +316,11 @@ export const api = {
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `API error ${res.status}`)
       },
     },
+    /** Desktop app: shows the logs folder in Explorer. */
+    openLogs: async (): Promise<void> => {
+      const res = await fetch(`${BASE}/setup/logs/open`, { method: 'POST' })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `API error ${res.status}`)
+    },
     /** Desktop app: Settings → Updates. */
     update: {
       get: () => request<UpdateStatus>('/setup/update'),

@@ -29,6 +29,38 @@ test.describe('Sample mode', () => {
     await expect(page.getByText(games[0].opening_name ?? 'Unknown opening').first()).toBeVisible()
   })
 
+  test('every page opens in the sample, from the menu and by address', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', e => errors.push(e.message))
+    await page.addInitScript(() => localStorage.setItem('praxis.sample', '1'))
+    const banner = page.getByRole('status', { name: 'Sample games' })
+    const broken = page.getByRole('heading', { name: 'This page could not be shown' })
+    const game = (lib!.responses['/api/games'] as { id: string }[])[0].id
+
+    await page.goto('/')
+    for (const to of ['/progress', '/library', '/play', '/ask', '/insights', '/settings', '/']) {
+      await page.locator(`nav a[href="${to}"]`).last().click()
+      await expect(page).toHaveURL(new RegExp(`${to}([?#/].*)?$`))
+      await page.waitForLoadState('networkidle')
+      await expect(banner).toBeVisible()
+      await expect(broken).toHaveCount(0)
+    }
+    for (const at of ['/settings', '/insights/patterns', '/insights/training', '/drills', '/dashboard', '/games', `/games/${game}`]) {
+      await page.goto(at)
+      await page.waitForLoadState('networkidle')
+      await expect(banner).toBeVisible()
+      await expect(broken).toHaveCount(0)
+    }
+    expect(errors).toEqual([])
+  })
+
+  test('Settings shows no backups in the sample: they are about this computer', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('praxis.sample', '1'))
+    await page.goto('/settings')
+    await expect(page.getByRole('heading', { name: 'AI models' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Backups' })).toHaveCount(0)
+  })
+
   test('a write is refused, saying why', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('praxis.sample', '1'))
     await page.goto('/')

@@ -124,6 +124,8 @@ export class ApiMock {
     this.json('/api/backups', data.backups)
     this.json('/api/setup/ai', data.aiNeeded)
     this.json('/api/setup/update', data.updateCurrent)
+    // Page errors, on their way to the server's log.
+    this.json('/api/client-log', null)
     this.json('/api/analysis/progress', data.analysisIdle)
     this.json('/api/dashboard/stats', data.dashboardStats)
     this.json('/api/games', data.games)
