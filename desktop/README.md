@@ -12,6 +12,11 @@ Work in progress: the parts that turn Praxis into an installable Windows app.
 | `scripts/stage.ps1` | Builds the window and puts the program folder together in `build/stage`, as the installer will |
 | `scripts/check-backups.ps1` | Checks the desktop backups against a real PostgreSQL, and a snapshot both ways with Docker |
 | `scripts/check-ai.ps1` | Checks "Set up AI" for real: this PC's own Ollama, then a PC with none (downloads 5.6 GB into `build/`, deleted after) |
+| `scripts/build-installer.ps1` | Builds the per-user installer from the staged folder (Tauri NSIS; `shell/tauri.installer.json`, `shell/installer/`) |
+| `scripts/check-secrets.ps1` | Fails if a configuration, key or planted marker is in what is shipped, JARs included |
+| `scripts/check-installer.ps1` | Silent install, start, update over a running copy, uninstall: the data must survive |
+| `TESTING.md` | The clean-PC test, step by step |
+| `../.github/workflows/desktop.yml` | Builds and tests all of it on a Windows runner; a version tag adds the installer to the release |
 | `scripts/check-window.ps1` | Starts the staged app with test data and checks start, second start, `--quit`, a restore through Settings, a crash and odd folder names |
 
 `build/` and `shell/target/` are never committed. The scripts need Node.js and Git; the window needs Rust.

@@ -1,0 +1,30 @@
+Praxis Chess for Windows: what comes with it, and under which licence
+=======================================================================
+
+The full licence texts are in the folders beside this file.
+
+Stockfish 19 (the chess engine), engine\stockfish.exe
+  GNU General Public License v3. Licence: stockfish\Copying.txt.
+  Source of this exact version: https://github.com/official-stockfish/Stockfish/tree/sf_19
+  (also stockfish\SOURCE.txt). Praxis runs it as a separate program and talks to it over UCI.
+
+PostgreSQL 17 (the database), pgsql\
+  The PostgreSQL Licence, and the licences of the libraries it ships with:
+  postgresql\server_license.txt, postgresql\commandlinetools_3rd_party_licenses.txt.
+
+Eclipse Temurin 21 (Java), runtime\
+  GNU General Public License v2 with the Classpath Exception, from the Eclipse Adoptium project.
+  Licences of each part: runtime\legal\.
+
+Praxis Chess itself (app\)
+  See the project's LICENSE: https://github.com/Praxis-Chess/Praxis-Chess
+  The libraries the app uses are listed with their licences in app\lib (each JAR's META-INF).
+
+The window (Praxis Chess.exe)
+  Built with Tauri (MIT or Apache-2.0) and the Rust crates in rust-crates.txt, each with its licence.
+
+Inter Tight (the loading screen's typeface)
+  SIL Open Font License 1.1: inter-tight\OFL.txt.
+
+Ollama and the AI models are not part of this installer. When you choose "Set up AI", Praxis downloads
+Ollama (MIT licence, https://github.com/ollama/ollama) and the models from their own publishers.

@@ -44,6 +44,20 @@ New-Item -ItemType Directory -Force (Join-Path $To "licenses\inter-tight") | Out
 Copy-Item (Join-Path $shell "ui\fonts\OFL.txt") (Join-Path $To "licenses\inter-tight\OFL.txt") -Force
 Copy-Item $exe (Join-Path $To "Praxis Chess.exe") -Force
 
+# -- licences ------------------------------------------------------------------------------------------------------
+# What comes with the app and under which licence, and every Rust crate inside the window with its own.
+Copy-Item (Join-Path $shell "installer\THIRD-PARTY-NOTICES.txt") (Join-Path $To "licenses\THIRD-PARTY-NOTICES.txt") -Force
+Push-Location $shell
+try {
+  $meta = cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc 2>$null | ConvertFrom-Json
+} finally { Pop-Location }
+if ($meta) {
+  $lines = @("Rust crates in Praxis Chess.exe, with their licences (from Cargo.lock)", "")
+  $lines += $meta.packages | Where-Object { $_.name -ne "praxis-chess-desktop" } | Sort-Object name, version |
+    ForEach-Object { "{0} {1}  {2}  {3}" -f $_.name, $_.version, $(if ($_.license) { $_.license } else { "see " + $_.license_file }), $_.repository }
+  [IO.File]::WriteAllLines((Join-Path $To "licenses\rust-crates.txt"), $lines)
+}
+
 $mb = [math]::Round(((Get-ChildItem $To -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
 Write-Host "Staged in $To ($mb MB, $kind window)" -ForegroundColor Green
 exit 0   # robocopy leaves 1 ("files copied") in $LASTEXITCODE

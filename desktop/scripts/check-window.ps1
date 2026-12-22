@@ -5,17 +5,18 @@
 #   check-window.ps1                        the staged folder in desktop\build\stage
 #   check-window.ps1 -Names all             also from folders named with an accent and in Devanagari
 #   check-window.ps1 -Names odd             only those two
+#   check-window.ps1 -Program <folder>      an installed copy instead of the staged one
 #   check-window.ps1 -Backup <file.sql.gz>  in the plain folder, also imports this Docker snapshot through Settings
 #                                           and checks the window restarts the app to restore it (default: the
 #                                           newest in backups\dev, if any; -Backup none to skip)
 # Run it from this computer's terminal: Java cannot start inside a sandboxed shell. It never touches your real data
 # (%LOCALAPPDATA%\PraxisChessData): the data goes to desktop\build\check.
-param([ValidateSet("plain", "odd", "all")][string]$Names = "plain", [string]$Backup)
+param([ValidateSet("plain", "odd", "all")][string]$Names = "plain", [string]$Backup, [string]$Program)
 $ErrorActionPreference = "Stop"
 $desktop = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $desktop "build"
-$stage = Join-Path $build "stage\Praxis Chess"
-if (-not (Test-Path (Join-Path $stage "Praxis Chess.exe"))) { throw "Run stage.ps1 first." }
+$stage = if ($Program) { $Program } else { Join-Path $build "stage\Praxis Chess" }
+if (-not (Test-Path (Join-Path $stage "Praxis Chess.exe"))) { throw "No Praxis Chess.exe in $stage. Run stage.ps1 first." }
 if (-not $Backup) {
   $Backup = Get-ChildItem (Join-Path (Split-Path -Parent $desktop) "backups\dev\praxis-*.sql.gz") -ErrorAction SilentlyContinue |
     Sort-Object Name | Select-Object -Last 1 -ExpandProperty FullName

@@ -1,0 +1,28 @@
+{
+  "mainBinaryName": "Praxis Chess",
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Praxis Chess",
+    "homepage": "https://github.com/Praxis-Chess/Praxis-Chess",
+    "shortDescription": "Learn from your own chess games",
+    "longDescription": "Praxis Chess analyses your Chess.com games with Stockfish and a local AI, finds your recurring mistakes and turns them into drills. Everything runs on this PC.",
+    "copyright": "Praxis Chess contributors",
+    "resources": {
+      "../build/stage/Praxis Chess/runtime/": "runtime/",
+      "../build/stage/Praxis Chess/pgsql/": "pgsql/",
+      "../build/stage/Praxis Chess/engine/": "engine/",
+      "../build/stage/Praxis Chess/app/": "app/",
+      "../build/stage/Praxis Chess/licenses/": "licenses/"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer/hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "compression": "lzma"
+      }
+    }
+  }
+}

@@ -1,0 +1,120 @@
+name: Desktop app
+
+# Builds the Windows installer from a clean checkout and tests it on a fresh Windows machine.
+# Pull requests: build and test. A version tag (v1.6.0): the same, then the installer and its SHA-256 are added to
+# that tag's GitHub release (a draft is made if there is none; publishing it stays a person's step).
+#
+# Secrets: the app is built from the commit (git archive), never from files on disk, so a local application.yml
+# cannot get in. To prove it, a decoy application.yml and .env holding a marker are planted first; the build fails if
+# the marker turns up anywhere in what is shipped, and gitleaks scans the unpacked installer before upload.
+
+on:
+  pull_request:
+    paths:
+      - desktop/**
+      - backend/**
+      - frontend/**
+      - .github/workflows/desktop.yml
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write   # only the release step uses it, and only on tags
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: "Downloads cache (PostgreSQL, Stockfish, Java; pinned by SHA-256)"
+        uses: actions/cache@v4
+        with:
+          path: desktop/build/downloads
+          key: desktop-runtimes-${{ hashFiles('desktop/runtimes.json') }}
+
+      - name: Fetch the bundled runtimes
+        run: ./desktop/scripts/fetch-runtimes.ps1
+
+      - name: Plant a decoy secret
+        run: |
+          $marker = "PRAXIS-DECOY-${{ github.run_id }}"
+          "spring:`n  datasource:`n    password: $marker" | Set-Content backend/src/main/resources/application.yml
+          "SECRET=$marker" | Set-Content frontend/.env
+          "MARKER=$marker" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Build the app (from the commit)
+        run: ./desktop/scripts/build-jar.ps1
+
+      - name: Stage the program folder
+        run: ./desktop/scripts/stage.ps1
+
+      - name: No secret in the program folder
+        run: ./desktop/scripts/check-secrets.ps1 -Marker $env:MARKER
+
+      - name: The window starts, stops and recovers
+        run: ./desktop/scripts/check-window.ps1 -Backup none
+
+      - name: Version
+        run: |
+          $v = (Get-Content desktop/shell/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF -match '^refs/tags/v(\d+\.\d+\.\d+)') { $v = $Matches[1] }
+          "VERSION=$v" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Build the installer
+        run: ./desktop/scripts/build-installer.ps1 -Version $env:VERSION
+
+      - name: No secret in the installer
+        run: |
+          $setup = "desktop/build/installer/Praxis-Chess-$env:VERSION-setup.exe"
+          7z x $setup -odesktop/build/unpacked -y | Out-Null
+          if ($LASTEXITCODE) { throw "could not unpack the installer" }
+          ./desktop/scripts/check-secrets.ps1 -Path desktop/build/unpacked -Marker $env:MARKER
+          $base = "https://github.com/gitleaks/gitleaks/releases/download/v$env:GITLEAKS_VERSION"
+          $zip = "gitleaks_$($env:GITLEAKS_VERSION)_windows_x64.zip"
+          Invoke-WebRequest "$base/$zip" -OutFile $zip
+          Invoke-WebRequest "$base/gitleaks_$($env:GITLEAKS_VERSION)_checksums.txt" -OutFile checksums.txt
+          $want = (Select-String -Path checksums.txt -Pattern " $([regex]::Escape($zip))$").Line.Split(" ")[0]
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "gitleaks checksum mismatch" }
+          Expand-Archive $zip -DestinationPath gitleaks
+          ./gitleaks/gitleaks.exe dir desktop/build/unpacked --redact --no-banner --verbose
+          if ($LASTEXITCODE) { throw "gitleaks found something in the installer" }
+
+      - name: Install, update and uninstall
+        run: ./desktop/scripts/check-installer.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: praxis-chess-windows-${{ env.VERSION }}
+          path: |
+            desktop/build/installer/*.exe
+            desktop/build/installer/*.sha256
+          retention-days: 14
+
+      - name: Add to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $files = Get-ChildItem desktop/build/installer -File | ForEach-Object FullName
+          gh release view $tag *> $null
+          if ($LASTEXITCODE) {
+            gh release create $tag --draft --title "Praxis Chess $tag" --notes "Windows installer: download Praxis-Chess-$env:VERSION-setup.exe and check it against the .sha256 file." $files
+          } else {
+            gh release upload $tag $files --clobber
+          }
