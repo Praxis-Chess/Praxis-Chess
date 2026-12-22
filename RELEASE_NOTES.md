@@ -1,3 +1,66 @@
+# Praxis Chess v1.6.0 — a Windows app (beta)
+
+Praxis now installs on Windows like any other program: no Docker, no Java, no
+terminal. The Docker install stays, and gets everything else in this release.
+
+**Install on Windows:** under **Assets**, download `Praxis-Chess-1.6.0-setup.exe`
+and run it (64-bit Windows 10 or 11, no administrator rights needed). It is not
+signed yet, so Windows warns about an unknown publisher: click **More info**,
+then **Run anyway**. The `.sha256` file is there to check the download first;
+[the README says how](https://github.com/Praxis-Chess/Praxis-Chess#install-on-windows).
+
+**The Windows app**
+
+- **Everything in one installer.** The database, Stockfish 19 and Java come
+  with it. Praxis opens in its own window and stops everything it started when
+  you close it.
+- **Keeps working in the tray.** Closing the window during an analysis asks
+  whether to carry on in the tray, stop, or cancel. A notification says when the
+  analysis has finished.
+- **AI with one button.** "Set up AI" shows the sizes, then downloads what is
+  missing: about 5.6 GB, or 3.8 GB if you already have Ollama. Downloads continue
+  after an interruption. Without AI, syncing, engine analysis and drills still
+  work.
+- **Backups you can restore in the app.** Settings → Backups restores any
+  snapshot, and imports one from a Docker install. Your current data is saved
+  first, so a restore can be undone.
+- **Updates.** Settings → Updates says when a new version is out. Nothing
+  downloads or installs by itself, and the daily check can be turned off.
+- **Not in it yet:** Prax's voice and web research.
+
+**In every install**
+
+- **A calmer look.** Frosted cards that stand apart from the background, a quiet
+  colour for each area, and one main card per page. Locked content, such as the
+  answer to a drill, waits under frost.
+- **Drills start fresh each day.** An unfinished session from an earlier day is
+  set aside, and spare review slots are filled with new cards. The board shows
+  the move you played, and "Ask Prax about this position" takes it to Prax.
+- **Say when an explanation is wrong.** "This explanation is wrong" keeps it on a
+  list for review, on your computer.
+- **Better reasons for mistakes.** Praxis now recognises a move that opened a
+  line onto your own piece, and names the queen or rook that was lost. Commentary
+  that leaves out what was actually lost is hidden.
+- **Statistics count only rated, standard games.** Coach, unrated and Chess960
+  games pulled the rating graph and averages down. They are still analysed and
+  drilled, and the library says which games are left out.
+- **"Where they happen", redrawn.** Two strips show how many moves you play in
+  each part of the game, and how often you go wrong there.
+- **Errors stay in one page.** A page that fails says so and offers "Try again",
+  and the menu keeps working. The reason is written to Praxis's own log, which
+  stays on your computer. In the Windows app, Settings → Logs opens the folder.
+- **Fixed:** Settings could go blank while the sample games were on.
+
+**Upgrading Docker.** With the published images:
+`docker compose -f docker/compose.yaml pull`, then
+`docker compose -f docker/compose.yaml up -d`. If you set `PRAXIS_VERSION`, change
+it to `1.6.0` or remove it to follow `latest`. Building it yourself: `git pull`,
+then `docker compose -f docker/compose.yaml up -d --build`. From source:
+`git pull`, rebuild the backend and restart. The database updates itself on
+start; nothing is deleted, and your games do not need to be analysed again.
+
+---
+
 # Praxis Chess v1.5.0 — one frame, your own positions, a sample to explore
 
 Every screen now sits in the same calm frame, shows the positions behind its

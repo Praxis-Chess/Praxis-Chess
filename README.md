@@ -6,6 +6,8 @@ A personal, local-first chess analytics and improvement system. Connect your Che
 
 Built with **Java 21+ and Spring Boot 3.5**, **PostgreSQL**, **Stockfish**, **Ollama (local LLMs)**, and **React**. No cloud AI by default, no deployment: it runs on your machine.
 
+**Install it:** [on Windows](#install-on-windows) with an installer, or [with Docker](#quick-start-docker) on Windows, Mac and Linux.
+
 ---
 
 ## What It Does
@@ -182,6 +184,56 @@ A separate path from the analysis pipeline. The pipeline writes rows; Prax reads
   ]
 }
 ```
+
+---
+
+## Install on Windows
+
+For 64-bit Windows 10 and 11. No Docker, Java or terminal needed: the
+database, Stockfish and everything else come with it.
+
+1. Open the [latest release](https://github.com/Praxis-Chess/Praxis-Chess/releases/latest)
+   and, under **Assets**, download `Praxis-Chess-<version>-setup.exe` (about 220 MB).
+2. Run it. No administrator rights are needed.
+3. **Windows will warn about an unknown publisher**, because the installer is
+   not signed yet. Click **More info**, then **Run anyway**. To be sure the file
+   is the one we published, [check it first](#check-the-download).
+4. Praxis opens in its own window; the first start can take a minute. Go to
+   **Settings → Player**, enter your Chess.com username, then sync and analyse.
+
+**AI is optional.** Syncing, engine analysis and drills work without it.
+**Set up AI** on the Today page downloads what is missing, after showing the
+sizes: about 5.6 GB, or 3.8 GB if you already have [Ollama](https://ollama.com).
+Keep 12 GB free for the full download.
+
+**Good to know**
+
+- **Closing the window** during an analysis asks whether to keep running in the
+  tray or stop. Finished games are always kept.
+- **Updates:** Settings → Updates says when a new version is out. Run its
+  installer over the old one; your games stay.
+- **Your data** is in `%LOCALAPPDATA%\PraxisChessData`: games, settings, daily
+  backups and logs. Uninstalling Praxis keeps this folder.
+- **Moving from Docker:** Settings → Backups can import a backup file from
+  another Praxis install.
+- **Not in the Windows app yet:** Prax's voice and web research. The Docker
+  install can add them.
+
+### Check the download
+
+Each release lists a `.sha256` file beside the installer. In PowerShell, in the
+folder you downloaded to:
+
+```powershell
+Get-FileHash .\Praxis-Chess-*-setup.exe
+```
+
+The hash must match the one in the `.sha256` file (capital letters do not
+matter). If it does not, delete the file and download it again.
+
+**Something went wrong?** Settings → Logs → **Open logs folder** shows what
+happened. Logs stay on your computer; look through one before you share it in an
+[issue](https://github.com/Praxis-Chess/Praxis-Chess/issues).
 
 ---
 
@@ -481,6 +533,7 @@ praxis-chess/
 - [x] Our own trained model for checked commentary (Qwen3.5-2B LoRA), [released on Hugging Face](https://huggingface.co/collections/praxis-chess/praxis-chess-lora-v1)
 - [x] Patterns, drills, Insights, Prax and practice patterns on the verified diagnoses; reports computed in code with checked prose; two models; the per-move LLM switched off; re-analysis keeps history (v1.4)
 - [x] Automatic backups: daily when changed, never deleted, weekly test restore (v1.4)
+- [x] Windows desktop app: one installer, its own window and tray, no Docker needed
 - [ ] **Speech** — mount the trigger surface; the stack behind it already works
 - [ ] Voice input — mic capture for Ask Prax
 - [ ] Generate drill cards when analysis finishes, not only when a session starts
